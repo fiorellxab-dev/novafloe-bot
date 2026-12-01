@@ -731,7 +731,7 @@ const DB = {
     return data;
   },
   async subirFoto(file,id){
-    const resized = await redimensionarImagen(file, 1500, 0.85);
+    const resized = await redimensionarImagen(file, 1280, 0.75); /* fotos-livianas (1-dic): ~150 KB en vez de ~500 KB; el bot las manda cientos de veces al día y Supabase gratis deja 5 GB/mes de descargas */
     const path = `productos/${id}.jpg`;
     await sb.storage.from('nf-fotos').remove([path]);
     const {error} = await sb.storage.from('nf-fotos').upload(path,resized,{upsert:true,contentType:'image/jpeg'});
