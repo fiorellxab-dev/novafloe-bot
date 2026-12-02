@@ -396,6 +396,8 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .pk-envio .f span:first-child{color:var(--night-3);min-width:92px;flex:none}
 .pk-envio .f span:last-child{font-weight:700;word-break:break-word}
 .pk-falta{background:#FBF0D8;color:#7a5410;border-radius:12px;padding:12px 14px;font-size:18px}
+.pk-hist{background:#EEF3FB;color:#29466E;border:1.5px solid #C9D8EE;border-radius:12px;padding:10px 14px;font-size:16px;margin-top:10px;line-height:1.45}
+.pk-hist b{font-size:17px}.pk-hist .ln{margin-top:4px}.pk-hist .sub{margin-top:6px;font-size:14px;color:#5B6F8E}
 .pk-acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .pk-btn{border:none;border-radius:14px;padding:16px 20px;font-size:19px;font-weight:700;cursor:pointer;font-family:inherit;flex:1;min-width:150px}
 .pk-btn.ok{background:#3D7A5A;color:#fff}
@@ -709,7 +711,7 @@ const DB = {
   },
   async chatPedidos(tel){ /* pedido-en-chat */
     const [p, pr] = await Promise.all([
-      sb.from('nf_pedidos').select('id,estado,talla,cantidad,precio_total,producto_id,producto_nombre,created_at,grupo_id,envio_nombre,envio_cedula,envio_telefono,envio_direccion,envio_ciudad,envio_email,monto_detectado,envio_valor,envio_pagado,nota_jefa').eq('cliente_telefono',tel).gte('created_at', new Date(Date.now()-7*864e5).toISOString()).order('created_at',{ascending:false}).limit(20),
+      sb.from('nf_pedidos').select('id,estado,talla,cantidad,precio_total,producto_id,producto_nombre,created_at,grupo_id,envio_nombre,envio_cedula,envio_telefono,envio_direccion,envio_ciudad,envio_email,monto_detectado,envio_valor,envio_pagado,nota_jefa,empacado').eq('cliente_telefono',tel).gte('created_at', new Date(Date.now()-120*864e5).toISOString()).order('created_at',{ascending:false}).limit(60), /* historial-compras: antes solo 7 dias */
       sb.from('nf_productos').select('id,nombre')
     ]);
     if(p.error) throw p.error;
@@ -1338,13 +1340,52 @@ function fechaAmable(iso){
 /* cobro-envio-app */
 const envioDeuda = f => !!f && f.envio_pagado!==true && Number(f.envio_valor)!==0 && f.envio_valor!==null && f.envio_valor!==undefined;
 const envioTexto = f => Number(f.envio_valor)===-1 ? 'El valor del envío está por confirmar' : ('Falta pagar el '+(Number(f.envio_valor)===7000?'domicilio':'envío')+': $'+Number(f.envio_valor).toLocaleString('es-CO'));
+/* compras-separadas: una COMPRA = mismo grupo_id, o (sin grupo_id) jeans pedidos con menos de 3 h entre uno y otro. Ordenadas de la más vieja a la más nueva. */
+function separarCompras(rows){
+  const ord = rows.slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const compras = []; let ult = null;
+  ord.forEach(r=>{
+    const t = new Date(r.created_at).getTime();
+    let c = r.grupo_id ? compras.find(x=>x.gid===r.grupo_id) : null;
+    if(!c && !r.grupo_id && ult && !ult.gid && t - ult.fin < 3*3600e3) c = ult;
+    if(!c){ c = {gid:r.grupo_id||null, filas:[], inicio:t, fin:t}; compras.push(c); }
+    c.filas.push(r); c.fin = Math.max(c.fin, t); if(!r.grupo_id) ult = c;
+  });
+  return compras;
+}
+/* historial-compras (2-dic): todas las compras pagadas de cada clienta (desde el inicio), para avisar en la tarjeta si ya había comprado antes */
+const _histCompras = {at:0, prom:null, data:{}};
+function cargarHistorialCompras(){
+  if(_histCompras.prom && Date.now()-_histCompras.at < 60000) return _histCompras.prom;
+  _histCompras.at = Date.now();
+  _histCompras.prom = sb.from('nf_pedidos').select('id,cliente_telefono,grupo_id,created_at,producto_id,producto_nombre,talla,cantidad,empacado,estado').in('estado',['listo_para_enviar','pidiendo_datos_envio','pendiente_confirmacion_humana']).order('created_at',{ascending:true}).limit(5000)
+    .then(({data})=>{ const por = {}; (data||[]).forEach(r=>{ (por[r.cliente_telefono] = por[r.cliente_telefono] || []).push(r); }); const m = {}; Object.entries(por).forEach(([t,rs])=>{ m[t] = separarCompras(rs); }); _histCompras.data = m; return m; })
+    .catch(()=>_histCompras.data);
+  return _histCompras.prom;
+}
+function useHistorialCompras(){
+  const [h, setH] = useState(_histCompras.data);
+  useEffect(()=>{ let vivo = true; const ir = ()=>cargarHistorialCompras().then(m=>{ if(vivo) setH(m); }); ir(); const t = setInterval(()=>{ if(document.visibilityState==='visible') ir(); }, 60000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
+  return h || {};
+}
+const fechaCorta = ms => new Date(ms).toLocaleDateString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short'}).replace('.','');
 function agruparPedidos(rows){
   /* Un paquete = una persona + una dirección: los jeans que son de la misma clienta, misma dirección y mismo estado salen en UNA sola tarjeta (así no se empaca uno y se olvida el otro). */
   const g = {};
   const norm = x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
   /* OJO: el estado empacado NO va en la llave. Si una clienta pagó 2 jeans y uno ya se marcó empacado, el otro debe seguir en la MISMA tarjeta (antes salía como un pedido aparte de 1 solo jean y se olvidaba el otro). */
   rows.forEach(r=>{ const k = [r.cliente_telefono||r.grupo_id||r.id, norm(r.envio_direccion), r.estado].join('|'); (g[k] = g[k] || []).push(r); });
-  return Object.values(g).map(fs=>{ const base = fs.slice().sort((a,b)=>new Date(b.updated_at||b.created_at)-new Date(a.updated_at||a.created_at))[0]; return { id: fs.map(f=>f.id).join(','), filas: fs, base }; });
+  /* compras-separadas (2-dic, pedido de Chispi): si la clienta vuelve a comprar a la misma dirección, la compra vieja (ya empacada) y la nueva
+     salían en UNA tarjeta ("1 de 2 prendas ya estaban empacadas", total sumado) y la dueña se confundía. Ahora: lo que falta empacar va junto
+     (un solo paquete, como antes) y cada compra ya empacada completa sale en su propia tarjeta. */
+  return Object.values(g).flatMap(fs=>{
+    const compras = separarCompras(fs);
+    if(compras.length<2) return [fs];
+    const pend = compras.filter(c=>c.filas.some(f=>!f.empacado));
+    const out = compras.filter(c=>!c.filas.some(f=>!f.empacado)).map(c=>c.filas);
+    if(pend.length) out.push(pend.flatMap(c=>c.filas));
+    return out;
+  }).map(fs=>{ const base = fs.slice().sort((a,b)=>new Date(b.updated_at||b.created_at)-new Date(a.updated_at||a.created_at))[0]; return { id: fs.map(f=>f.id).join(','), filas: fs, base }; });
 }
 /* guias-jadens (10-nov): base64 → PDF; imprimir con un iframe (computador) o compartir a la app de la impresora (celular) */
 function pdfDesdeB64(b64){ const bin = atob(b64); const u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:'application/pdf'}); }
@@ -1372,6 +1413,16 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
   const avisoJefa = (g.filas.find(f=>f.nota_jefa)||{}).nota_jefa || ''; /* nota-jefa */
   const nuevo = !empacado && !esperando && (Date.now() - new Date(b.updated_at||b.created_at).getTime() < 120000);
   const numTel = numeroReal({telefono:b.cliente_telefono, telefono_real:b.telefono_real}); /* tel-clienta */
+  /* historial-compras (2-dic): otras compras de esta misma clienta (antes o después de esta), para no confundir pedidos */
+  const hist = useHistorialCompras();
+  const idsCard = new Set(g.filas.map(f=>f.id));
+  const iniCard = Math.min(...g.filas.map(f=>new Date(f.created_at).getTime()));
+  const comprasCli = hist[b.cliente_telefono] || [];
+  const otrasCompras = comprasCli.filter(c=>!c.filas.some(f=>idsCard.has(f.id)));
+  const numCompra = comprasCli.filter(c=>c.inicio <= iniCard).length;
+  const comprasEnCard = comprasCli.filter(c=>c.filas.some(f=>idsCard.has(f.id)));
+  const sigCompra = otrasCompras.filter(c=>c.inicio > iniCard).sort((x,y)=>x.inicio-y.inicio)[0]; /* las fotos de pago de esa compra no son de esta */
+  const nomProd = f => { const pr = productos.find(x=>x.id===f.producto_id); return (pr ? pr.nombre : (f.producto_nombre || 'Jean')).trim(); };
   async function copiar(){
     const t = `Nombre: ${b.envio_nombre||''}${b.envio_cedula ? '\nCédula: '+b.envio_cedula : ''}\nTeléfono: ${b.envio_telefono||''}\nDirección: ${b.envio_direccion||''}\nCiudad: ${b.envio_ciudad||''}\nCorreo: ${b.envio_email||''}`; /* correo-citas */
     try{ await navigator.clipboard.writeText(t); toast('Datos copiados'); }catch(e){ toast('No se pudo copiar'); }
@@ -1393,11 +1444,18 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
         })}
       </div>
       <div className="pk-total">Total del pedido: {fmt(total)}</div>
+      {comprasEnCard.length>1 && <div className="pk-hist"><b>📦 Aquí van juntas {comprasEnCard.length} compras de ella</b> ({comprasEnCard.map(c=>fechaCorta(c.inicio)).join(' y ')}): son a la misma dirección y ninguna se ha empacado, así que van en el mismo paquete.</div>}
+      {otrasCompras.length>0 && <div className="pk-hist">
+        <b>🔁 {numCompra>1 ? 'Es su compra #'+numCompra+': ya había comprado antes' : 'Esta clienta volvió a comprar después'}</b>
+        {otrasCompras.map(c=><div key={c.inicio} className="ln">{c.inicio > iniCard ? '🆕 ' : ''}{fechaCorta(c.inicio)}: {c.filas.map(f=>nomProd(f)+' t'+f.talla+(Number(f.cantidad)>1?' x'+f.cantidad:'')).join(' + ')} · <i>{c.filas.every(f=>f.empacado) ? 'ya empacado' : (c.filas.some(f=>f.estado==='listo_para_enviar') ? 'por empacar' : 'falta pago o datos')}</i>{c.inicio > iniCard ? ' (compra más nueva)' : ''}</div>)}
+        <div className="sub">Son compras distintas. Este paquete lleva solo lo de arriba.</div>
+      </div>}
       {avisoJefa && <div className="pk-revisar" style={{background:'#FDE8E8',borderColor:'#C0392B'}}><b style={{color:'#C0392B'}}>⏸ {avisoJefa}</b><div><button className="pk-btn sec" style={{marginTop:10,minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}} onClick={()=>onQuitarAviso(g)}>Ya lo resolví (quitar aviso)</button></div></div>}
       {(()=>{ /* envio-en-tarjeta + comprobantes-en-tarjeta (25-nov): comprobante del jean y del envío al lado, sin buscar en otra parte */
         const hora = d => new Date(d).toLocaleTimeString('es-CO',{timeZone:'America/Bogota',hour:'numeric',minute:'2-digit'});
         const ini = Math.min(...g.filas.map(f=>new Date(f.created_at).getTime())) - 10*60e3;
-        const todas = ((fotosCobro||{})[b.cliente_telefono]||[]).filter(x=>new Date(x.at).getTime() >= ini);
+        const finF = sigCompra ? sigCompra.inicio - 10*60e3 : Infinity; /* historial-compras: no mostrar los comprobantes de una compra posterior */
+        const todas = ((fotosCobro||{})[b.cliente_telefono]||[]).filter(x=>{ const t = new Date(x.at).getTime(); return t >= ini && t < finF; });
         const mini = (xs, etq) => xs.length>0 && <div className="fotos">{xs.map(x=><a key={x.url} href={x.url} onClick={e=>{ e.preventDefault(); onVerFoto && onVerFoto({url:x.url, titulo:nombre+' · '+etq+' · '+hora(x.at)}); }}><img src={x.url} alt={etq} loading="lazy"/><span>{etq} {hora(x.at)}</span></a>)}</div>;
         const fJean = todas.filter(x=>x.tipo==='jean').slice(-3);
         const filaJean = fJean.length>0 && <div className="pk-envest jean"><div><b>🧾 Pago del jean</b><div className="sub">Toca la foto para ver el comprobante</div></div>{mini(fJean,'jean')}</div>;
@@ -2174,14 +2232,18 @@ function PedidoEnChat({tel}){
   },[tel]);
   const vivos = (ps||[]).filter(p=>p.estado!=='cancelado' && p.estado!=='reemplazado');
   if(!vivos.length) return null;
-  const grupos = {}; vivos.forEach(p=>{ const k = p.grupo_id || p.id; (grupos[k] = grupos[k] || []).push(p); });
-  return <div style={{padding:'10px 1.25rem 0'}}>{Object.values(grupos).map((g,i)=>{
-    const p0 = g[0]; const [txt,k] = ESTADO_PEDIDO[p0.estado] || [p0.estado,''];
+  /* historial-compras (2-dic): cada compra en su recuadro con su FECHA, la más nueva arriba; las ya empacadas salen cortas y en gris */
+  const compras = separarCompras(vivos).reverse();
+  const varias = compras.length>1;
+  return <div style={{padding:'10px 1.25rem 0'}}>{varias && <div style={{fontSize:14,fontWeight:700,color:'#29466E',margin:'0 0 6px'}}>🔁 Esta clienta tiene {compras.length} compras. La de arriba es la más nueva.</div>}{compras.map((c,i)=>{
+    const g = c.filas; const p0 = g[0]; const [txt,k] = ESTADO_PEDIDO[p0.estado] || [p0.estado,''];
+    const yaEmp = g.every(p=>p.empacado);
+    if(varias && yaEmp) return <div key={i} style={{border:'1.5px dashed #D9CDD3',borderRadius:14,padding:'8px 12px',marginBottom:8,background:'#FAF7F8',color:'#7a6670',fontSize:14}}>📦 <b>Compra del {fechaCorta(c.inicio)}</b> · {g.map(p=>p.producto+' t'+p.talla+(p.cantidad>1?' x'+p.cantidad:'')).join(' + ')} · {'$'+g.reduce((a,p)=>a+Number(p.precio_total||0),0).toLocaleString('es-CO')} · <b>ya empacada</b>{p0.envio_ciudad ? ' · '+p0.envio_ciudad : ''}</div>;
     const total = g.reduce((a,p)=>a+Number(p.precio_total||0),0);
     const campos = [['Nombre',p0.envio_nombre],['Teléfono',p0.envio_telefono],['Dirección',p0.envio_direccion],['Ciudad',p0.envio_ciudad],['Correo',p0.envio_email]];
     const faltan = campos.filter(x=>!x[1]).length;
     return <div key={i} style={{border:'1.5px solid var(--line,#EDD8E0)',borderRadius:14,padding:'10px 12px',marginBottom:8,background:'#fff'}}>
-      <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><span className={'ch-tag '+k}>{txt}</span><b style={{fontSize:15}}>{g.map(p=>p.producto+' t'+p.talla+(p.cantidad>1?' x'+p.cantidad:'')).join(' + ')} · {'$'+total.toLocaleString('es-CO')}</b></div>
+      <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{varias && <span style={{fontSize:13,fontWeight:800,color:'#29466E'}}>{i===0 ? '🆕 Compra del '+fechaCorta(c.inicio) : 'Compra del '+fechaCorta(c.inicio)}</span>}<span className={'ch-tag '+k}>{txt}</span><b style={{fontSize:15}}>{g.map(p=>p.producto+' t'+p.talla+(p.cantidad>1?' x'+p.cantidad:'')).join(' + ')} · {'$'+total.toLocaleString('es-CO')}</b>{yaEmp && <span style={{fontSize:13,color:'#3D7A5A',fontWeight:700}}>📦 ya empacada</span>}</div>
       {g.some(p=>p.nota_jefa) && <div style={{marginTop:8,fontSize:14,fontWeight:700,color:'#C0392B'}}>⏸ {(g.find(p=>p.nota_jefa)||{}).nota_jefa}</div>}
       {g.some(envioDeuda) && <div style={{marginTop:8,fontSize:14,display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><b style={{color:'var(--red,#b3261e)'}}>{envioTexto(g.find(envioDeuda))}</b><button className="pk-btn ok" style={{minWidth:0,flex:'none',padding:'8px 14px',fontSize:15}} onClick={()=>pagarEnvio(g)}>Envío pagado</button></div>}
       {!g.some(envioDeuda) && g.some(p=>p.envio_pagado===true && Number(p.envio_valor)>0) && <div style={{marginTop:8,fontSize:14,color:'var(--green,#3D7A5A)'}}><b>Envío pagado ✓</b></div>}
