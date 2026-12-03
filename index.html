@@ -3103,7 +3103,7 @@ function App(){
         <button className={`tab ${view==='avisos'?'on':''}`} onClick={()=>setView('avisos')}>Avisos{nAvisos>0 && <span className="tab-n">{nAvisos}</span>}</button>{/* pestaña-avisos */}
         <button className={`tab ${view==='chats'?'on':''}`} onClick={()=>setView('chats')}>Chats{chatsPend>0 && <span className="tab-n">{chatsPend}</span>}</button>
         <button className={`tab ${view==='citas'?'on':''}`} onClick={()=>setView('citas')}>Citas{citasPend>0 && <span className="tab-n">{citasPend}</span>}</button>
-        <a className="tab" href="/etiquetas/" style={{textDecoration:'none'}}>Etiquetas</a> {/* enlace-etiquetas */}
+        {/* sin-etiquetas (3-dic, Chispi): nunca se usaba; la página /etiquetas/ sigue existiendo */}
         <button className={`tab ${view==='cuentas'?'on':''}`} onClick={()=>setView('cuentas')}>Cuentas del bot</button>{/* cuentas-bot */}
         <button className={`tab ${view==='ajustes'?'on':''}`} onClick={()=>setView('ajustes')}>Ajustes</button>{/* ajustes-jefa */}
         {/* sin-tab-historial (25-nov): se quitó la pestaña; el historial de un producto se abre desde su tarjeta */}
