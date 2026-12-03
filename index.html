@@ -421,6 +421,13 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .pk-btn.ok{background:#3D7A5A;color:#fff}
 .pk-btn.sec{background:var(--white);border:2px solid var(--border);color:var(--night-2)}
 .pedidos-list{display:flex;flex-direction:column;gap:12px;padding:1rem 1.25rem 2rem;}
+.pk-dia{margin:14px 0 0;padding:12px 16px;border-left:7px solid var(--c);background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.pk-dia:first-child{margin-top:0}
+.pk-dia-t{font-weight:800;font-size:19px;color:var(--c);display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.pk-dia-t span{font-weight:600;font-size:15px;color:var(--night-3)}
+.pk-dia-s{font-size:14px;margin-top:4px;color:var(--night-2,#444)}
+.pk-dia.chico{margin:10px 0 4px;padding:6px 10px;box-shadow:none;background:#FAF8F5}
+.pk-dia.chico .pk-dia-t{font-size:16px}
 .pedido-card{
   background:var(--white);border:1px solid var(--border);border-radius:var(--r);
   padding:1rem;display:flex;flex-direction:column;gap:8px;
@@ -1707,6 +1714,14 @@ function PedidosView({productos}){
      Ahora en la lista salen TODOS con su fecha, pero solo vienen MARCADOS los pedidos de HOY; los de ayer o antes salen sin marcar
      (y en rojo los de hace 2+ días) para que ella marque solo los que de verdad va a despachar. También hay botón por tarjeta. */
   const _iniHoyG = () => new Date(hoyCO(0)+'T00:00:00-05:00').getTime();
+  /* guias-por-dia (3-dic, Chispi): en "Imprimir guía" los pedidos van separados por día (HOY / AYER / lunes 1 de diciembre) con aviso en los viejos, para no imprimir guías de paquetes que ya salieron */
+  const diaCO = t => new Date(t).toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
+  const fechaG = g => Math.min(...g.filas.map(f=>new Date(f.created_at).getTime()));
+  const tituloDia = t => { const k = diaCO(t), d = Math.round((Date.parse(diaCO(Date.now())+'T12:00:00Z') - Date.parse(k+'T12:00:00Z'))/864e5); const larga = new Date(k+'T12:00:00Z').toLocaleDateString('es-CO',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).replace(',', ''); return {d, txt: d<=0 ? 'HOY · '+larga : d===1 ? 'AYER · '+larga : larga.charAt(0).toUpperCase()+larga.slice(1)+' · hace '+d+' días'}; };
+  const cabezaDiaJSX = (t, n, chico, onMarcarDia) => { const {d, txt} = tituloDia(t); const c = d<=0 ? '#2F6B4C' : d===1 ? '#B07820' : '#C0392B'; return <div className={'pk-dia'+(chico?' chico':'')} style={{'--c':c}}>
+      <div className="pk-dia-t">{d<=0 ? '📦' : '⚠️'} {txt} <span>· {n} pedido{n===1?'':'s'}</span>{onMarcarDia && <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'4px 10px',fontSize:13,marginLeft:8}} onClick={e=>{ e.preventDefault(); onMarcarDia(); }}>☑️ Marcar los de este día</button>}</div>
+      {d>0 && <div className="pk-dia-s">{chico ? 'Pedidos viejos: márcalos solo si estás segura de que todavía NO se han despachado.' : <>¿Ya los despachaste? Si ya salieron, toca <b>🚚 Ya lo envié</b> en su tarjeta para que no se imprima su guía otra vez.</>}</div>}
+    </div>; };
   const fechaPedR = r => { const fs = pedidos.filter(p=>(r.ids||[]).includes(p.id)); return fs.length ? Math.min(...fs.map(f=>new Date(f.created_at).getTime())) : 0; };
   const diasPedR = r => { const t = fechaPedR(r); if(!t) return 0; const h = _iniHoyG(); return t >= h ? 0 : Math.ceil((h - t)/864e5); };
   const nombreGuia = n => { n = String(n||'').trim().replace(/\s+/g,' '); if(n.length<=30) return n; let o = ''; for(const w of n.split(' ')){ if((o ? o.length+1 : 0) + w.length > 30) break; o = o ? o+' '+w : w; } return o || n.slice(0,30); }; /* Skydropx: máximo 30 letras en el nombre */
@@ -1863,7 +1878,7 @@ function PedidosView({productos}){
   const esperando = agruparPedidos(pz.filter(p=>p.estado==='pendiente_confirmacion_humana'));
   const _sinT = x => String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); const _q = _sinT(busca).trim(); const _qD = _q.replace(/\D/g,''); /* buscador-pedidos */
   const buscados = _q ? agruparPedidos(pedidos.filter(p=>p.estado!=='cancelado' && (_sinT((p.envio_nombre||'')+' '+(p.cliente_nombre||'')+' '+(p.envio_ciudad||'')).includes(_q) || (_qD.length>=4 && String((p.cliente_telefono||'')+' '+(p.envio_telefono||'')+' '+(p.telefono_real||'')).includes(_qD))))) : null;
-  const lista = buscados ? buscados : filtro==='guardando' ? guardadosG : filtro==='mayoreo' ? mayoreoG : filtro==='listo' ? porEmpacar : filtro==='datos' ? faltanDatos : empacados.filter(g=>pasoDe(g)===pasoSel);
+  const lista = buscados ? buscados : filtro==='guardando' ? guardadosG : filtro==='mayoreo' ? mayoreoG : filtro==='listo' ? porEmpacar : filtro==='datos' ? faltanDatos : empacados.filter(g=>pasoDe(g)===pasoSel).sort((a,b)=> pasoSel==='imprimir' ? fechaG(b)-fechaG(a) : 0);
   listaRef.current = lista; const clvFotos = filtro + '|' + lista.map(g=>g.filas.map(f=>f.id+(f.envio_pagado?'p':'')+(f.envio_cobro_at?'c':'')).join('.')).join(',');
   useEffect(()=>{ if(['cobros','historial'].includes(filtro)) return; let vivo = true; /* comprobantes-en-tarjeta */
     const ir = ()=>fotosDePagos(listaRef.current.flatMap(g=>g.filas)).then(x=>{ if(vivo) setFotosCobro(x); }).catch(()=>{});
@@ -1963,9 +1978,9 @@ function PedidosView({productos}){
               <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 12px',fontSize:15}} onClick={()=>setGuias(g=>{ const sel = {}; g.cot.resultados.forEach(r=>{ if(r.ok) sel[r.clave]=true; }); return {...g, sel}; })}>☑️ Marcar todos</button>
               <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 12px',fontSize:15}} onClick={()=>setGuias(g=>({...g, sel:{}}))}>⬜ Desmarcar todos</button>
             </div>}
-            {guias.cot.resultados.map((r,i)=><label key={i} style={{...(r.ok && r.precio>caro ? {color:'#C0392B',fontWeight:700} : {}), display:'flex', alignItems:'center', gap:10, padding:'5px 0', cursor: r.ok && cfgGuias.activa ? 'pointer' : 'default'}}>
+            {[...guias.cot.resultados].sort((a,b)=>fechaPedR(b)-fechaPedR(a)).map((r,i,arr)=><React.Fragment key={r.clave||i}>{fechaPedR(r)>0 && (i===0 || diaCO(fechaPedR(arr[i-1]))!==diaCO(fechaPedR(r))) && (()=>{ const mismo = arr.filter(x=>fechaPedR(x)>0 && diaCO(fechaPedR(x))===diaCO(fechaPedR(r))); return cabezaDiaJSX(fechaPedR(r), mismo.length, true, cfgGuias.activa && mismo.some(x=>x.ok) && arr.length>mismo.length ? ()=>setGuias(g=>{ const sel = {...(g.sel||{})}; mismo.forEach(x=>{ if(x.ok) sel[x.clave]=true; }); return {...g, sel}; }) : null); })()}<label key={i} style={{...(r.ok && r.precio>caro ? {color:'#C0392B',fontWeight:700} : {}), display:'flex', alignItems:'center', gap:10, padding:'5px 0', cursor: r.ok && cfgGuias.activa ? 'pointer' : 'default'}}>
               {r.ok && cfgGuias.activa ? <input type="checkbox" style={{width:22,height:22,flex:'none'}} checked={!!(guias.sel||{})[r.clave]} onChange={e=>{ const v = e.target.checked; setGuias(g=>({...g, sel:{...(g.sel||{}), [r.clave]:v}})); }}/> : <span style={{width:22,flex:'none',textAlign:'center'}}>{r.ok ? (r.precio>caro?'🔴':'✅') : '⚠️'}</span>}
-              <span>{r.nombre}{(()=>{ const d = diasPedR(r); return d===0 ? <b style={{color:'#2F6B4C'}}> · pedido de hoy</b> : <b style={{color: d>1 ? '#C0392B' : '#B07820'}}> · pedido {d===1 ? 'de ayer' : 'de hace '+d+' días'}{d>1 ? ' (¿ya se despachó?)' : ''}</b>; })()}{r.ok ? ' → '+r.ciudad+': $'+Number(r.precio).toLocaleString('es-CO')+(r.dias?' ('+r.dias+' día'+(r.dias>1?'s':'')+')':'')+(r.precio>caro?' 🔴 ENVÍO CARO':'') : ': '+r.error}{r.ok && nombreGuia(r.nombre)!==String(r.nombre||'').trim() && <span style={{fontSize:13,color:'var(--night-3)'}}> (en la guía sale "{nombreGuia(r.nombre)}": máximo 30 letras)</span>}</span></label>)}
+              <span>{r.nombre}{(()=>{ const d = diasPedR(r); return d===0 ? <b style={{color:'#2F6B4C'}}> · pedido de hoy</b> : <b style={{color: d>1 ? '#C0392B' : '#B07820'}}> · pedido {d===1 ? 'de ayer' : 'de hace '+d+' días'}{d>1 ? ' (¿ya se despachó?)' : ''}</b>; })()}{r.ok ? ' → '+r.ciudad+': $'+Number(r.precio).toLocaleString('es-CO')+(r.dias?' ('+r.dias+' día'+(r.dias>1?'s':'')+')':'')+(r.precio>caro?' 🔴 ENVÍO CARO':'') : ': '+r.error}{r.ok && nombreGuia(r.nombre)!==String(r.nombre||'').trim() && <span style={{fontSize:13,color:'var(--night-3)'}}> (en la guía sale "{nombreGuia(r.nombre)}": máximo 30 letras)</span>}</span></label></React.Fragment>)}
             {(()=>{ const m = guias.cot.resultados.filter(r=>r.ok && (guias.sel||{})[r.clave]); return cfgGuias.activa
               ? <div style={{marginTop:8,fontSize:17}}><b>Marcados: {m.length} · Total ${m.reduce((t,r)=>t+r.precio,0).toLocaleString('es-CO')}</b> <span style={{fontSize:14,color:'var(--night-3)'}}>(solo se compran los marcados)</span></div>
               : <div style={{marginTop:8,fontSize:17}}><b>Total de todos: ${Number(guias.cot.total).toLocaleString('es-CO')}</b> ({guias.cot.resultados.filter(r=>r.ok).length} guías)</div>; })()}
@@ -1994,7 +2009,7 @@ function PedidosView({productos}){
           ? <div className="loading-page"><div className="spinner"/></div>
           : lista.length===0
             ? <div className="empty"><p style={{fontSize:18}}>{buscados ? 'No encontré a nadie con "'+busca.trim()+'" en los pedidos de los últimos 14 días.' : vacio}</p></div>
-            : lista.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onDespachado={filtro==='hechos' && esNacG(g) && ['cobrar','esperando','imprimir'].includes(pasoDe(g)) && !g.filas.some(f=>f.skydropx_compra==='en_curso') ? ()=>yaSalio(g) /* ya-envie-cualquier-dia */ : null} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); setPasoEnv('imprimir'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/>)
+            : lista.map((g,i)=><React.Fragment key={g.id}>{filtro==='hechos' && !buscados && pasoSel==='imprimir' && (i===0 || diaCO(fechaG(lista[i-1]))!==diaCO(fechaG(g))) && cabezaDiaJSX(fechaG(g), lista.filter(x=>diaCO(fechaG(x))===diaCO(fechaG(g))).length)}<PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onDespachado={filtro==='hechos' && esNacG(g) && ['cobrar','esperando','imprimir'].includes(pasoDe(g)) && !g.filas.some(f=>f.skydropx_compra==='en_curso') ? ()=>yaSalio(g) /* ya-envie-cualquier-dia */ : null} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); setPasoEnv('imprimir'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/></React.Fragment>)
         }
       </div>}
       {fotoGrande && <VisorFoto foto={fotoGrande} onClose={()=>setFotoGrande(null)}/>}
