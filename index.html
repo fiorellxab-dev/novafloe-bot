@@ -1412,7 +1412,7 @@ async function compartirPdf(blob){
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'Guías Nova Floe'}); return; } }catch(e){ if(e && e.name==='AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
 }
-function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQuitarAviso, puedeSky, subiendoSky, onSky, onReimprimir, fotosCobro, onVerFoto, onSoltar, guardadosDe}){
+function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQuitarAviso, puedeSky, subiendoSky, onSky, onReimprimir, fotosCobro, onVerFoto, onSoltar, guardadosDe, onGuia}){
   const notaRev = (g.filas.map(f=>f.notas).find(n=>/^REVISAR:/.test(n||''))||'').replace(/^REVISAR:\s*/,'').split(' | ')[0];
   const b = g.base;
   const esRecoge = /^Recoge en tienda/i.test(b.envio_direccion||'');
@@ -1518,6 +1518,7 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
       {!g.filas.every(f=>f.skydropx_order_id) && g.filas.some(f=>f.skydropx_error) && <div className="pk-falta" style={{marginTop:10}}>⚠️ <b>No se pudo subir a Skydropx:</b> {(g.filas.find(f=>f.skydropx_error)||{}).skydropx_error}</div>}
       <div className="pk-acciones">
         {g.filas.some(f=>f.skydropx_compra==='ok') && onReimprimir && <button className="pk-btn sec" onClick={()=>onReimprimir(g)}>🖨️ Imprimir guía</button>}
+        {onGuia && !guardado && <button className="pk-btn ok" onClick={onGuia}>🖨️ Comprar la guía de este pedido</button>}
         {puedeSky && !guardado && !g.filas.some(f=>f.skydropx_compra==='ok') && <button className="pk-btn sec" disabled={subiendoSky} onClick={onSky}>{subiendoSky?'Subiendo…':'📤 Subir a Skydropx'}</button>}
         {b.envio_direccion && !/^Recoge en tienda/i.test(b.envio_direccion) && <button className="pk-btn sec" onClick={copiar}>Copiar datos de envío</button>}
         {b.cliente_telefono && <button className="pk-btn sec" onClick={()=>abrirChatDe(b.cliente_telefono, b.cliente_nombre||nombre)}>💬 Ver su chat / escribirle</button>}
@@ -1678,12 +1679,19 @@ function PedidosView({productos}){
      La compra solo funciona si nf_bot_estado.skydropx_compra_activa = true (lo revisa tambien el servidor). Nunca compra dos veces (candado en el servidor). */
   const esParaGuia = g => { const f = g.filas[0]||{}; return g.filas.every(x=>x.estado==='listo_para_enviar' && x.empacado && !x.nota_jefa && new Date(x.created_at).getTime() >= GUIAS_DESDE && (!x.skydropx_compra || x.skydropx_compra==='error')) && f.envio_direccion && !/^Recoge en tienda/i.test(f.envio_direccion) && !/monter[ií]a/i.test(f.envio_ciudad||'') && !g.filas.some(envioDeuda) && g.filas.some(x=>Number(x.envio_valor)>0 && x.envio_pagado===true); /* guia-solo-con-envio-pagado */ };
   const invocar = async body => { const {data, error} = await sb.functions.invoke('skydropx', {body}); if(error){ let m = error.message; try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(e){} throw new Error(m); } return data; };
-  async function cotizarGuias(){
+  /* guias-solo-hoy + elegir-guias (3-dic, la jefa): se compraron guías de pedidos de días anteriores que ya se habían despachado.
+     Ahora en la lista salen TODOS con su fecha, pero solo vienen MARCADOS los pedidos de HOY; los de ayer o antes salen sin marcar
+     (y en rojo los de hace 2+ días) para que ella marque solo los que de verdad va a despachar. También hay botón por tarjeta. */
+  const _iniHoyG = () => new Date(hoyCO(0)+'T00:00:00-05:00').getTime();
+  const fechaPedR = r => { const fs = pedidos.filter(p=>(r.ids||[]).includes(p.id)); return fs.length ? Math.min(...fs.map(f=>new Date(f.created_at).getTime())) : 0; };
+  const diasPedR = r => { const t = fechaPedR(r); if(!t) return 0; const h = _iniHoyG(); return t >= h ? 0 : Math.ceil((h - t)/864e5); };
+  const nombreGuia = n => { n = String(n||'').trim().replace(/\s+/g,' '); if(n.length<=30) return n; let o = ''; for(const w of n.split(' ')){ if((o ? o.length+1 : 0) + w.length > 30) break; o = o ? o+' '+w : w; } return o || n.slice(0,30); }; /* Skydropx: máximo 30 letras en el nombre */
+  async function cotizarGuias(solo){
     if(guias.paso==='cotizando' || guias.paso==='comprando') return;
-    const lista = empacados.filter(esParaGuia);
+    const lista = solo ? [solo] : empacados.filter(esParaGuia);
     if(!lista.length){ toast('No hay pedidos empacados de envío nacional sin guía'); return; }
     setGuias({paso:'cotizando'});
-    try{ const d = await invocar({accion:'cotizar_guias', ids: lista.flatMap(x=>x.filas.map(f=>f.id))}); /* casillas-guias: la jefa marca cuales comprar; los caros vienen sin marcar */ const sel = {}; (d.resultados||[]).forEach(r=>{ if(r.ok && r.precio<=15000) sel[r.clave]=true; }); setGuias({paso:'cotizado', cot:d, sel}); }
+    try{ const d = await invocar({accion:'cotizar_guias', ids: lista.flatMap(x=>x.filas.map(f=>f.id))}); /* casillas-guias: la jefa marca cuales comprar; los caros vienen sin marcar */ const sel = {}; (d.resultados||[]).forEach(r=>{ if(r.ok && r.precio<=15000 && (solo || diasPedR(r)===0)) sel[r.clave]=true; }); setGuias({paso:'cotizado', cot:d, sel, solo:!!solo}); }
     catch(e){ setGuias({paso:'error', error:'No se pudo cotizar: '+(e.message||e)}); }
   }
   async function comprarGuias(){
@@ -1691,7 +1699,10 @@ function PedidosView({productos}){
     const sel = guias.sel || {}; const oks = cot.resultados.filter(r=>r.ok && sel[r.clave]);
     if(!oks.length){ toast('Marca al menos un pedido'); return; }
     const totalSel = oks.reduce((t,r)=>t+r.precio,0);
-    if(!confirm('¿Comprar '+oks.length+' guía(s) de '+cot.transportadora+' por $'+totalSel.toLocaleString('es-CO')+'?\n\n'+oks.map(r=>'• '+r.nombre+' ($'+Number(r.precio).toLocaleString('es-CO')+')').join('\n')+'\n\nSe descuenta del saldo de Skydropx.')) return;
+    const viejos = oks.filter(r=>diasPedR(r)>0);
+    if(!confirm('¿Comprar '+oks.length+' guía(s) de '+cot.transportadora+' por $'+totalSel.toLocaleString('es-CO')+'?\n\n'+oks.map(r=>'• '+r.nombre+' ($'+Number(r.precio).toLocaleString('es-CO')+')'+(diasPedR(r)>0 ? ' ⚠️ pedido de '+(diasPedR(r)===1?'ayer':'hace '+diasPedR(r)+' días') : '')).join('\n')+(viejos.length ? '\n\n⚠️ '+viejos.length+' son de días anteriores: revisa que NO se hayan despachado ya.' : '')+'\n\nSe descuenta del saldo de Skydropx.')) return;
+    /* nombre-largo-guia (3-dic): Skydropx rechaza nombres de más de 30 letras (le pasó a 2 clientas el 3-dic). Se acorta quitando palabras del final. */
+    for(const r of oks){ for(const f of pedidos.filter(p=>(r.ids||[]).includes(p.id))){ const c = nombreGuia(f.envio_nombre); if(c && c!==String(f.envio_nombre||'').trim()){ try{ await sb.from('nf_pedidos').update({envio_nombre:c}).eq('id',f.id); }catch(e){} } } }
     const max = Math.round(Math.max(...oks.map(r=>r.precio)) * 1.15);
     const res = []; const compradosIds = [];
     for(let i=0;i<oks.length;i+=4){
@@ -1878,8 +1889,14 @@ function PedidosView({productos}){
         </div>); })()}
       {filtro==='hechos' && zona!=='monteria' && (()=>{ const n = empacados.filter(esParaGuia).length; const T = cfgGuias.transportadora.charAt(0).toUpperCase()+cfgGuias.transportadora.slice(1); const caro = 15000; const p = guias.paso; return (
         <div className="pk-nota" style={{background:'#FFF7EC',borderColor:'#E8C48A'}}>
-          <div><b>🖨️ Guías {T}:</b> {n>0 ? <>{n} pedido(s) con el envío pagado listos para comprar la guía.</> : 'No hay pedidos con el envío pagado pendientes de guía (primero se cobra el envío).'}{!cfgGuias.activa && <> <i>(La compra se activa después de la prueba; por ahora solo puedes ver cuánto costarían.)</i></>}</div>
-          {n>0 && p!=='cotizando' && p!=='comprando' && p!=='pdf' && p!=='cotizado' && <button className="pk-btn ok" style={{marginTop:10,minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}} onClick={cotizarGuias}>{cfgGuias.activa ? '🖨️ Comprar e imprimir guías ('+n+')' : '💲 Ver cuánto costarían ('+n+')'}</button>}
+          <div><b>🖨️ Guías {T}:</b> {n>0 ? <>{n} pedido(s) con el envío pagado listos para comprar la guía{(()=>{ const h = empacados.filter(esParaGuia).filter(g=>g.filas.every(f=>new Date(f.created_at).getTime() >= _iniHoyG())).length; return n-h>0 ? <> (<b>{h} de hoy</b> y {n-h} de días anteriores)</> : ''; })()}.</> : 'No hay pedidos con el envío pagado pendientes de guía (primero se cobra el envío).'}{!cfgGuias.activa && <> <i>(La compra se activa después de la prueba; por ahora solo puedes ver cuánto costarían.)</i></>}</div>
+          {n>0 && p!=='cotizando' && p!=='comprando' && p!=='pdf' && p!=='cotizado' && <button className="pk-btn ok" style={{marginTop:10,minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}} onClick={()=>cotizarGuias()}>{cfgGuias.activa ? '🖨️ Elegir y comprar guías ('+n+')' : '💲 Ver cuánto costarían ('+n+')'}</button>}
+          {/* por-que-no-sale-guia (3-dic, la jefa: "no todas se imprimen"): los empacados de envío nacional que NO entran, con el motivo */}
+          {!['cotizando','cotizado','comprando','pdf'].includes(p) && (()=>{ const nac = g => { const f = g.filas[0]||{}; return f.envio_direccion && !/^Recoge en tienda/i.test(f.envio_direccion) && !/monter[ií]a/i.test(f.envio_ciudad||''); };
+            const fuera = empacados.filter(g=>nac(g) && !esParaGuia(g) && !g.filas.some(f=>f.skydropx_compra==='ok' || f.skydropx_compra==='contraentrega' || f.skydropx_compra==='en_curso') && g.filas.every(f=>new Date(f.created_at).getTime() >= GUIAS_DESDE));
+            if(!fuera.length) return null;
+            const motivo = g => g.filas.some(f=>f.nota_jefa) ? 'tiene un aviso sin resolver' : g.filas.some(envioDeuda) ? 'no ha pagado el envío'+((g.filas.find(f=>f.envio_cobro_at)||{}).envio_cobro_at ? ' (se le cobró '+fechaAmable(g.filas.find(f=>f.envio_cobro_at).envio_cobro_at).toLowerCase()+')' : '') : !g.filas.some(f=>Number(f.envio_valor)>0) ? 'todavía no se le ha cobrado el envío' : 'falta confirmar el pago del envío';
+            return <div style={{marginTop:10,fontSize:14}}><b>⏳ Empacados que todavía NO pueden llevar guía ({fuera.length}):</b>{fuera.map(g=><div key={g.id}>• {(g.filas[0].envio_nombre||'').trim()} ({(g.filas[0].envio_ciudad||'').split(/[,-]/)[0].trim()}): {motivo(g)}</div>)}<div style={{color:'var(--night-3)',marginTop:3}}>Cuando paguen el envío, el bot lo marca solo y pasan arriba para comprar la guía.</div></div>; })()}
           {/* reimprimir-compradas + reimprimir-por-compra (26-nov): un botón por cada COMPRA (las guías que se compraron juntas), para no revolverlas. No compra nada de nuevo. */}
           {(()=>{ const ya = empacados.filter(g=>g.filas.some(f=>f.skydropx_compra==='ok')); if(!ya.length || ['cotizando','cotizado','comprando','pdf'].includes(p)) return null;
             const tG = g => Math.max(...g.filas.filter(f=>f.skydropx_compra==='ok').map(f=>new Date(f.updated_at||f.created_at).getTime()));
@@ -1898,13 +1915,14 @@ function PedidosView({productos}){
             </div>; })()}
           {p==='cotizando' && <div style={{marginTop:8}}>Cotizando con {T}…</div>}
           {p==='cotizado' && guias.cot && <div style={{marginTop:8,fontSize:15}}>
+            {!guias.solo && <div style={{fontSize:14,marginBottom:6,color:'var(--night-3)'}}>Vienen marcados solo los pedidos de <b>hoy</b>. Los de días anteriores salen sin marcar: márcalos solo si todavía <b>no</b> se han despachado.</div>}
             {cfgGuias.activa && guias.cot.resultados.filter(r=>r.ok).length>1 && <div style={{display:'flex',gap:8,marginBottom:6}}>
               <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 12px',fontSize:15}} onClick={()=>setGuias(g=>{ const sel = {}; g.cot.resultados.forEach(r=>{ if(r.ok) sel[r.clave]=true; }); return {...g, sel}; })}>☑️ Marcar todos</button>
               <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 12px',fontSize:15}} onClick={()=>setGuias(g=>({...g, sel:{}}))}>⬜ Desmarcar todos</button>
             </div>}
             {guias.cot.resultados.map((r,i)=><label key={i} style={{...(r.ok && r.precio>caro ? {color:'#C0392B',fontWeight:700} : {}), display:'flex', alignItems:'center', gap:10, padding:'5px 0', cursor: r.ok && cfgGuias.activa ? 'pointer' : 'default'}}>
               {r.ok && cfgGuias.activa ? <input type="checkbox" style={{width:22,height:22,flex:'none'}} checked={!!(guias.sel||{})[r.clave]} onChange={e=>{ const v = e.target.checked; setGuias(g=>({...g, sel:{...(g.sel||{}), [r.clave]:v}})); }}/> : <span style={{width:22,flex:'none',textAlign:'center'}}>{r.ok ? (r.precio>caro?'🔴':'✅') : '⚠️'}</span>}
-              <span>{r.nombre}{r.ok ? ' → '+r.ciudad+': $'+Number(r.precio).toLocaleString('es-CO')+(r.dias?' ('+r.dias+' día'+(r.dias>1?'s':'')+')':'')+(r.precio>caro?' 🔴 ENVÍO CARO':'') : ': '+r.error}</span></label>)}
+              <span>{r.nombre}{(()=>{ const d = diasPedR(r); return d===0 ? <b style={{color:'#2F6B4C'}}> · pedido de hoy</b> : <b style={{color: d>1 ? '#C0392B' : '#B07820'}}> · pedido {d===1 ? 'de ayer' : 'de hace '+d+' días'}{d>1 ? ' (¿ya se despachó?)' : ''}</b>; })()}{r.ok ? ' → '+r.ciudad+': $'+Number(r.precio).toLocaleString('es-CO')+(r.dias?' ('+r.dias+' día'+(r.dias>1?'s':'')+')':'')+(r.precio>caro?' 🔴 ENVÍO CARO':'') : ': '+r.error}{r.ok && nombreGuia(r.nombre)!==String(r.nombre||'').trim() && <span style={{fontSize:13,color:'var(--night-3)'}}> (en la guía sale "{nombreGuia(r.nombre)}": máximo 30 letras)</span>}</span></label>)}
             {(()=>{ const m = guias.cot.resultados.filter(r=>r.ok && (guias.sel||{})[r.clave]); return cfgGuias.activa
               ? <div style={{marginTop:8,fontSize:17}}><b>Marcados: {m.length} · Total ${m.reduce((t,r)=>t+r.precio,0).toLocaleString('es-CO')}</b> <span style={{fontSize:14,color:'var(--night-3)'}}>(solo se compran los marcados)</span></div>
               : <div style={{marginTop:8,fontSize:17}}><b>Total de todos: ${Number(guias.cot.total).toLocaleString('es-CO')}</b> ({guias.cot.resultados.filter(r=>r.ok).length} guías)</div>; })()}
@@ -1933,7 +1951,7 @@ function PedidosView({productos}){
           ? <div className="loading-page"><div className="spinner"/></div>
           : lista.length===0
             ? <div className="empty"><p style={{fontSize:18}}>{buscados ? 'No encontré a nadie con "'+busca.trim()+'" en los pedidos de los últimos 14 días.' : vacio}</p></div>
-            : lista.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/>)
+            : lista.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/>)
         }
       </div>}
       {fotoGrande && <VisorFoto foto={fotoGrande} onClose={()=>setFotoGrande(null)}/>}
