@@ -3186,5 +3186,18 @@ function App(){
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
 </script>
+<script>/* auto-actualizar (3-dic, Chispi): si la app quedó abierta y se publicó una versión nueva, se actualiza sola al volver a la pestaña; si está en uso, sale un aviso para tocar */
+(function(){
+  const firma = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return t.length + ':' + h; };
+  let base = null, avisado = false;
+  const leer = () => fetch('/?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : null).catch(() => null);
+  leer().then(t => { if (t) base = firma(t); });
+  const escribiendo = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && String(a.value || '').length > 0; };
+  const aviso = () => { if (avisado) return; avisado = true; const d = document.createElement('div'); d.textContent = '🔄 Hay una versión nueva de la app. Toca aquí para actualizar'; d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#2F5FA8;color:#fff;font:700 17px system-ui,sans-serif;padding:14px 22px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;max-width:92vw;text-align:center'; d.onclick = () => location.reload(); document.body.appendChild(d); };
+  const revisar = async (alVolver) => { if (!base) return; const t = await leer(); if (!t || firma(t) === base) return; if (alVolver && !escribiendo()) location.reload(); else aviso(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisar(true); });
+  setInterval(() => { if (document.visibilityState === 'visible') revisar(false); }, 10 * 60 * 1000);
+})();
+</script>
 </body>
 </html>
