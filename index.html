@@ -396,6 +396,23 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .pk-envio .f span:first-child{color:var(--night-3);min-width:92px;flex:none}
 .pk-envio .f span:last-child{font-weight:700;word-break:break-word}
 .pk-falta{background:#FBF0D8;color:#7a5410;border-radius:12px;padding:12px 14px;font-size:18px}
+.pk-camino{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+@media(min-width:760px){.pk-camino{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.pk-paso{--c:#5B4B73;font:inherit;text-align:left;background:#fff;border:2px solid #ECE4F0;border-radius:18px;padding:12px 14px;cursor:pointer;color:#2B2233;min-height:98px;transition:transform .12s,box-shadow .12s}
+.pk-paso:active{transform:scale(.97)}
+.pk-paso .top{display:flex;align-items:center;justify-content:space-between}
+.pk-paso .ic{font-size:24px}
+.pk-paso .n{font-size:30px;font-weight:800;color:var(--c);line-height:1}
+.pk-paso .t{font-size:16px;font-weight:800;margin-top:6px;display:flex;align-items:center;gap:6px}
+.pk-paso .num{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--c);color:#fff;font-size:12px;align-items:center;justify-content:center;flex:none}
+.pk-paso .s{font-size:13px;color:#7A6B85;margin-top:3px;line-height:1.3}
+.pk-paso.on{border-color:var(--c);box-shadow:0 6px 16px rgba(60,30,80,.10);background:#FDFBFF}
+.pk-paso.cero{opacity:.5}.pk-paso.cero.on{opacity:1}
+@media(max-width:759px){.pk-paso.mont{grid-column:1/-1;min-height:0}}
+.pk-pasos{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.pk-pasos span{font-size:13px;padding:4px 10px;border-radius:999px;background:#F1EEF4;color:#9A8EA6}
+.pk-pasos span.ok{background:#E3F4EA;color:#2F6B4C}
+.pk-pasos span.ya{background:#FFF1D6;color:#8A5A00;font-weight:800;box-shadow:inset 0 0 0 1.5px #E8C48A}
 .pk-guard{background:#F3ECFB;color:#4E2F73;border:1.5px solid #D9C6F0;border-radius:12px;padding:10px 14px;font-size:16px;margin:4px 0 10px;line-height:1.45}.pk-guard b{font-size:17px}.pk-guard .sub{margin-top:4px;font-size:14px;color:#6E5A8A}
 .pk-hist{background:#EEF3FB;color:#29466E;border:1.5px solid #C9D8EE;border-radius:12px;padding:10px 14px;font-size:16px;margin-top:10px;line-height:1.45}
 .pk-hist b{font-size:17px}.pk-hist .ln{margin-top:4px}.pk-hist .sub{margin-top:6px;font-size:14px;color:#5B6F8E}
@@ -1412,7 +1429,7 @@ async function compartirPdf(blob){
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'Guías Nova Floe'}); return; } }catch(e){ if(e && e.name==='AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
 }
-function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQuitarAviso, puedeSky, subiendoSky, onSky, onReimprimir, fotosCobro, onVerFoto, onSoltar, guardadosDe, onGuia}){
+function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQuitarAviso, puedeSky, subiendoSky, onSky, onReimprimir, fotosCobro, onVerFoto, onSoltar, guardadosDe, onGuia, onDespachado}){
   const notaRev = (g.filas.map(f=>f.notas).find(n=>/^REVISAR:/.test(n||''))||'').replace(/^REVISAR:\s*/,'').split(' | ')[0];
   const b = g.base;
   const esRecoge = /^Recoge en tienda/i.test(b.envio_direccion||'');
@@ -1450,6 +1467,11 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
       </div>
       {/* tel-clienta (23-nov): numero de WhatsApp de la clienta, o aviso si WhatsApp lo oculta (entonces se le escribe desde Chats) */}
       {!/^WB\./.test(String(b.cliente_telefono||'')) && <div style={{fontSize:15,color:'#6B5B73',margin:'-4px 0 8px'}}>📱 {numTel ? <>WhatsApp: <b style={{userSelect:'all'}}>{telBonito(numTel)}</b></> : 'WhatsApp no muestra su número: escríbele con el botón "Ver su chat"'}</div>}
+      {(()=>{ /* camino-envio: en qué paso va este paquete */ const nac = b.envio_direccion && !esRecoge && !/monter[ií]a/i.test(b.envio_ciudad||''); if(!nac || esperando || b.estado!=='listo_para_enviar' || guardado) return null;
+        const guia = g.filas.some(f=>f.skydropx_compra==='ok'), fuera = g.filas.some(f=>f.skydropx_compra==='contraentrega');
+        const pasos = [['📦 Empacado', empacado], ['💬 Envío cobrado', fuera || guia || g.filas.some(f=>f.envio_cobro_at || Number(f.envio_valor)>0)], ['💵 Envío pagado', fuera || guia || g.filas.some(f=>f.envio_pagado===true && Number(f.envio_valor)>0)], [fuera ? '🚚 Despachado' : '🖨️ Guía', guia || fuera]];
+        const cur = pasos.findIndex(x=>!x[1]);
+        return <div className="pk-pasos">{pasos.map((x,i)=><span key={i} className={x[1] ? 'ok' : (i===cur ? 'ya' : '')}>{x[1] ? '✓ ' : ''}{x[0]}</span>)}</div>; })()}
       {guardado && <div className="pk-guard"><b>🧺 GUARDADO · {txtDias(Math.max(...guardadas.map(diasGuardado)))}</b><div className="sub">Ya pagó y pidió que se lo guardemos para mandarlo después. <b>No lo empaques todavía.</b> Cuando ella diga "ya mándamelo", el bot lo pasa solo a Listo para enviar (o toca "Ya se lo mando").</div></div>}
       {otrasGuard.length>0 && <div className="pk-guard"><b>🧺 También tiene guardado:</b> {otrasGuard.map(f=>nomProd(f)+' t'+f.talla+(Number(f.cantidad)>1?' x'+f.cantidad:'')).join(' + ')} ({txtDias(Math.max(...otrasGuard.map(diasGuardado)))})<div className="sub">Si le va a llegar todo junto, toca "Mandar juntos" y lo guardado entra en este mismo paquete.</div>{onSoltar && <div><button className="pk-btn sec" style={{marginTop:8,minWidth:0,flex:'none',padding:'10px 14px',fontSize:16}} onClick={()=>onSoltar(otrasGuard)}>📦 Mandar juntos</button></div>}</div>}
       {notaRev && <div className="pk-revisar"><b>Revisar:</b> {notaRev}<div><button className="pk-btn sec" style={{marginTop:10,minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}} onClick={()=>onRevisado(g)}>Ya lo revisé</button></div></div>}
@@ -1513,12 +1535,13 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
       ) : <div className="pk-falta">Todavía no mandó los datos de envío.</div>}
       {g.filas.some(f=>f.skydropx_compra==='ok') && (()=>{ const f = g.filas.find(x=>x.skydropx_compra==='ok'); return <div className="pk-falta" style={{marginTop:10,background:'#E8F3EC',color:'#2F6B4C'}}>🧾 <b>Guía comprada</b>{f.skydropx_transportadora ? ' ('+f.skydropx_transportadora.charAt(0).toUpperCase()+f.skydropx_transportadora.slice(1)+')' : ''}{f.skydropx_guia ? <> · N.º <b>{f.skydropx_guia}</b></> : ''}{f.skydropx_costo ? ' · $'+Number(f.skydropx_costo).toLocaleString('es-CO') : ''}</div>; })()}
       {g.filas.some(f=>f.skydropx_compra==='en_curso') && <div className="pk-falta" style={{marginTop:10}}>⏳ Comprando la guía…</div>}
-      {g.filas.some(f=>f.skydropx_compra==='contraentrega') && <div className="pk-falta" style={{marginTop:10,background:'#F1EEF6',color:'#5B4B73'}}>📦 Va <b>contra entrega</b> (sin guía de Skydropx).</div>}
+      {g.filas.some(f=>f.skydropx_compra==='contraentrega') && <div className="pk-falta" style={{marginTop:10,background:'#F1EEF6',color:'#5B4B73'}}>🚚 <b>Despachado sin guía de la app</b> (contra entrega o por otro lado).</div>}
       {!g.filas.some(f=>f.skydropx_compra==='ok') && g.filas.every(f=>f.skydropx_order_id) && <div className="pk-falta" style={{marginTop:10,background:'#E8F3EC',color:'#2F6B4C'}}>📤 <b>Ya está en Skydropx</b>{(()=>{ const t = g.filas.map(f=>f.skydropx_at).filter(Boolean).sort()[0]; return t ? ' (subido '+fechaAmable(t)+')' : ''; })()}. Compra e imprime la guía en Skydropx.</div>}
       {!g.filas.every(f=>f.skydropx_order_id) && g.filas.some(f=>f.skydropx_error) && <div className="pk-falta" style={{marginTop:10}}>⚠️ <b>No se pudo subir a Skydropx:</b> {(g.filas.find(f=>f.skydropx_error)||{}).skydropx_error}</div>}
       <div className="pk-acciones">
         {g.filas.some(f=>f.skydropx_compra==='ok') && onReimprimir && <button className="pk-btn sec" onClick={()=>onReimprimir(g)}>🖨️ Imprimir guía</button>}
-        {onGuia && !guardado && <button className="pk-btn ok" onClick={onGuia}>🖨️ Comprar la guía de este pedido</button>}
+        {onGuia && !guardado && <button className="pk-btn ok" onClick={onGuia}>🖨️ Imprimir la guía de este pedido</button>}
+        {onDespachado && <button className="pk-btn sec" onClick={onDespachado}>🚚 Ya salió sin guía</button>}
         {puedeSky && !guardado && !g.filas.some(f=>f.skydropx_compra==='ok') && <button className="pk-btn sec" disabled={subiendoSky} onClick={onSky}>{subiendoSky?'Subiendo…':'📤 Subir a Skydropx'}</button>}
         {b.envio_direccion && !/^Recoge en tienda/i.test(b.envio_direccion) && <button className="pk-btn sec" onClick={copiar}>Copiar datos de envío</button>}
         {b.cliente_telefono && <button className="pk-btn sec" onClick={()=>abrirChatDe(b.cliente_telefono, b.cliente_nombre||nombre)}>💬 Ver su chat / escribirle</button>}
@@ -1541,6 +1564,7 @@ function PedidosView({productos}){
   const [zona, setZonaS] = useState(()=>{ try{ return localStorage.getItem('nf_zona_pedidos')||'todos'; }catch(e){ return 'todos'; } });
   const setZona = z => { setZonaS(z); try{ localStorage.setItem('nf_zona_pedidos', z); }catch(e){} };
   const [guias, setGuias] = useState({paso:''});
+  const [pasoEnv, setPasoEnv] = useState(''); /* camino-envio */
   const [cobro, setCobro] = useState({paso:''}); /* cobro-envio-app */
   const [cfgGuias, setCfgGuias] = useState({activa:false, transportadora:'coordinadora'});
   useEffect(()=>{ sb.from('nf_bot_estado').select('skydropx_compra_activa,skydropx_transportadora').eq('id',1).maybeSingle().then(({data})=>{ if(data) setCfgGuias({activa:!!data.skydropx_compra_activa, transportadora:data.skydropx_transportadora||'coordinadora'}); }); },[]);
@@ -1806,6 +1830,10 @@ function PedidosView({productos}){
     if(!confirm('¿Ya se lo mandamos?\n\nPasa a "Listo para enviar" para empacarlo:\n'+filas.map(f=>{ const pr = productos.find(x=>x.id===f.producto_id); return '• '+(pr?pr.nombre.trim():(f.producto_nombre||'Prenda'))+' talla '+f.talla; }).join('\n'))) return;
     try{ await soltarGuardado(filas); toast('Listo: pasó a Listo para enviar'); setPedidos(await DB.cargarPedidos()); }catch(e){ toast('No se pudo guardar: '+e.message); }
   }
+  async function yaSalio(g){ /* camino-envio: el paquete ya se despachó por fuera (contra entrega o guía hecha en otra parte): sale de la lista, no se le compra guía */
+    if(!confirm('¿El paquete de '+((g.filas[0]||{}).envio_nombre||'').trim()+' YA SE DESPACHÓ sin comprar la guía aquí (contra entrega o por otro lado)?\n\nSale de la lista y no se le compra guía.')) return;
+    try{ const r = await sb.from('nf_pedidos').update({skydropx_compra:'contraentrega'}).in('id', g.filas.map(f=>f.id)).or('skydropx_compra.is.null,skydropx_compra.eq.error'); if(r.error) throw r.error; toast('Listo: quedó como despachado'); setPedidos(await DB.cargarPedidos()); }catch(e){ toast('No se pudo guardar: '+e.message); }
+  }
   const faltanDatos = agruparPedidos(pzN.filter(p=>p.estado==='pidiendo_datos_envio'));
   const listos = agruparPedidos(pzN.filter(p=>p.estado==='listo_para_enviar'));
   const conAviso = agruparPedidos(pz.filter(p=>p.nota_jefa));
@@ -1820,15 +1848,27 @@ function PedidosView({productos}){
   const _desdeAyer = new Date(hoyCO(-1)+'T00:00:00-05:00').getTime();
   /* tambien se quedan los que ya pagaron el envio y aun no tienen guia, aunque sean de dias anteriores (cobro-envio-app) */
   const empacados = listos.filter(g=>g.filas.every(f=>f.empacado) && (g.filas.some(envioDeuda) || /* pedidos-simples: los que deben el envío no se pierden */ g.filas.some(f=>new Date(f.created_at).getTime() >= _desdeAyer) || g.filas.some(f=>Number(f.envio_valor)>0 && f.envio_pagado===true && f.skydropx_compra!=='ok' && new Date(f.created_at).getTime() >= GUIAS_DESDE)));
+  /* camino-envio (3-dic, Chispi: "algo muy sencillo e intuitivo para la jefa"): Ya empacados en PASOS con botones grandes:
+     1 cobrar envío → 2 esperando pago → 3 imprimir guía → 4 con guía (+ Montería aparte). Cada paquete está en UN solo paso. */
+  const esNacG = g => { const f = g.filas[0]||{}; return !!f.envio_direccion && !/^Recoge en tienda/i.test(f.envio_direccion) && !/monter[ií]a/i.test(f.envio_ciudad||''); };
+  const pasoDe = g => { if(!esNacG(g)) return 'monteria'; if(g.filas.some(f=>f.skydropx_compra==='ok' || f.skydropx_compra==='contraentrega')) return 'listos'; if(g.filas.some(f=>f.skydropx_compra==='en_curso') || esParaGuia(g)) return 'imprimir'; if(esParaCobroCualquierDia(g)) return 'cobrar'; return 'esperando'; };
+  const PASOS = [
+    {k:'cobrar', ic:'💬', t:'Cobrar envío', s:'Falta cobrarles el envío', c:'#2E7D5B'},
+    {k:'esperando', ic:'⏳', t:'Esperando pago', s:'Ya se les cobró, falta que paguen', c:'#B07820'},
+    {k:'imprimir', ic:'🖨️', t:'Imprimir guía', s:'Ya pagaron: imprime su guía', c:'#2F5FA8'},
+    {k:'listos', ic:'✅', t:'Con guía', s:'Pega la guía y despacha', c:'#5B4B73'},
+    {k:'monteria', ic:'🏠', t:'Montería', s:'Domicilio o recoge: no lleva guía', c:'#8A4B6B'}];
+  const nPaso = {}; PASOS.forEach(x=>{ nPaso[x.k]=0; }); empacados.forEach(g=>{ nPaso[pasoDe(g)]++; });
+  const pasoSel = pasoEnv || ['imprimir','cobrar','esperando','listos','monteria'].find(k=>nPaso[k]>0) || 'imprimir';
   const esperando = agruparPedidos(pz.filter(p=>p.estado==='pendiente_confirmacion_humana'));
   const _sinT = x => String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); const _q = _sinT(busca).trim(); const _qD = _q.replace(/\D/g,''); /* buscador-pedidos */
   const buscados = _q ? agruparPedidos(pedidos.filter(p=>p.estado!=='cancelado' && (_sinT((p.envio_nombre||'')+' '+(p.cliente_nombre||'')+' '+(p.envio_ciudad||'')).includes(_q) || (_qD.length>=4 && String((p.cliente_telefono||'')+' '+(p.envio_telefono||'')+' '+(p.telefono_real||'')).includes(_qD))))) : null;
-  const lista = buscados ? buscados : filtro==='guardando' ? guardadosG : filtro==='mayoreo' ? mayoreoG : filtro==='listo' ? porEmpacar : filtro==='datos' ? faltanDatos : empacados;
+  const lista = buscados ? buscados : filtro==='guardando' ? guardadosG : filtro==='mayoreo' ? mayoreoG : filtro==='listo' ? porEmpacar : filtro==='datos' ? faltanDatos : empacados.filter(g=>pasoDe(g)===pasoSel);
   listaRef.current = lista; const clvFotos = filtro + '|' + lista.map(g=>g.filas.map(f=>f.id+(f.envio_pagado?'p':'')+(f.envio_cobro_at?'c':'')).join('.')).join(',');
   useEffect(()=>{ if(['cobros','historial'].includes(filtro)) return; let vivo = true; /* comprobantes-en-tarjeta */
     const ir = ()=>fotosDePagos(listaRef.current.flatMap(g=>g.filas)).then(x=>{ if(vivo) setFotosCobro(x); }).catch(()=>{});
     ir(); const t = setInterval(()=>{ if(document.visibilityState==='visible') ir(); }, 45000); return ()=>{ vivo = false; clearInterval(t); }; },[clvFotos]);
-  const vacio = {guardando:'No hay prendas guardadas. Cuando una clienta que ya pagó pida que le guarden la prenda, el bot la pone aquí sola.', mayoreo:'No hay pedidos por mayor pendientes.', listo:'No hay pedidos por empacar por ahora. Cuando llegue uno, aparece aquí solo.',esperando:'No hay pagos en revisión.', hechos:'Todavía no has marcado pedidos como empacados.',revisar:'No hay pagos por revisar.',datos:'No hay clientas pendientes de mandar sus datos.'}[filtro];
+  const vacio = {guardando:'No hay prendas guardadas. Cuando una clienta que ya pagó pida que le guarden la prenda, el bot la pone aquí sola.', mayoreo:'No hay pedidos por mayor pendientes.', listo:'No hay pedidos por empacar por ahora. Cuando llegue uno, aparece aquí solo.',esperando:'No hay pagos en revisión.', hechos:({cobrar:'No hay envíos por cobrar.', esperando:'Nadie está debiendo el envío.', imprimir:'No hay guías por imprimir ahora.', listos:'Todavía no hay paquetes con guía.', monteria:'No hay domicilios de Montería empacados.'})[pasoSel],revisar:'No hay pagos por revisar.',datos:'No hay clientas pendientes de mandar sus datos.'}[filtro];
 
   return (
     <div>
@@ -1854,6 +1894,15 @@ function PedidosView({productos}){
       {filtro==='revisar' && <div className="pk-nota">Estos pagos se confirmaron solos, pero algo se veía raro (monto distinto, comprobante que no se pudo leer o referencia repetida). Verifícalos en el banco y toca <b>Ya lo revisé</b>.</div>}
       {filtro==='esperando' && <div className="pk-nota">Estos pedidos todavía <b>no se deben empacar</b>: el pago se está revisando. Cuando se confirme, pasan solos a "Listo para enviar".</div>}
       {filtro==='listo' && zona!=='monteria' && <div className="pk-nota" style={{background:'#EEF4FB',borderColor:'#9DB8D9'}}><b>🖨️ Guías:</b> empaca cada pedido y toca <b>Ya empaqué este pedido</b>. Las guías de los pedidos de envío nacional se compran e imprimen desde <b>Ya empacados ayer y hoy</b>.</div>}
+      {filtro==='hechos' && !buscados && <div className="pk-camino">
+        {PASOS.filter(x=>zona==='monteria' ? x.k==='monteria' : (zona==='afuera' ? x.k!=='monteria' : true)).map((x,i)=><button key={x.k} className={'pk-paso'+(pasoSel===x.k?' on':'')+(nPaso[x.k]===0?' cero':'')+(x.k==='monteria'?' mont':'')} style={{'--c':x.c}} onClick={()=>setPasoEnv(x.k)}>
+          <div className="top"><span className="ic">{x.ic}</span><span className="n">{nPaso[x.k]}</span></div>
+          <div className="t">{x.k!=='monteria' && <span className="num">{i+1}</span>}{x.t}</div>
+          <div className="s">{x.s}</div></button>)}
+      </div>}
+      {filtro==='hechos' && !buscados && pasoSel==='esperando' && <div className="pk-nota" style={{background:'#FFF8EA',borderColor:'#E8C48A'}}><b>⏳ Esperando que paguen el envío.</b> A estas clientas ya se les mandó el cobro por WhatsApp. <b>No tienes que hacer nada:</b> cuando manden el comprobante, el bot lo marca pagado y pasan solas a <b>🖨️ Imprimir guía</b>. Si alguna te pagó por otro lado, toca <b>Envío pagado</b> en su tarjeta.</div>}
+      {filtro==='hechos' && !buscados && pasoSel==='listos' && <div className="pk-nota" style={{background:'#F4F1F8',borderColor:'#C9BEDA'}}><b>✅ Ya tienen guía:</b> pega cada guía en su paquete y despáchalo. Si se perdió una, vuelve a imprimirla abajo (no se compra otra vez).</div>}
+      {filtro==='hechos' && !buscados && pasoSel==='monteria' && <div className="pk-nota" style={{background:'#FBF1F6',borderColor:'#E2B8CD'}}><b>🏠 Montería y recoge en tienda:</b> no llevan guía. El domicilio se paga al recibir.</div>}
       {filtro==='hechos' && zona!=='monteria' && !cfgGuias.activa && (()=>{ const n = empacados.filter(esParaSky).length; const ya = empacados.filter(g=>g.filas.every(f=>f.skydropx_order_id)).length; return (
         <div className="pk-nota" style={{background:'#EEF4FB',borderColor:'#9DB8D9'}}>
           <div><b>📤 Skydropx:</b> {n>0 ? <>{n} pedido(s) empacado(s) de envío nacional sin subir.</> : 'No hay pedidos empacados de envío nacional pendientes de subir.'}{ya>0 && <> · {ya} ya está(n) en Skydropx.</>}</div>
@@ -1861,9 +1910,9 @@ function PedidosView({productos}){
           <div style={{fontSize:14,marginTop:8,color:'var(--night-3)'}}>Se crean como órdenes en Skydropx (no se compra nada). Luego entras a Skydropx, compras las guías, las imprimes, las pegas y despachas. Los de Montería, los que recogen en tienda y los que tienen aviso rojo no se suben.</div>
           {resSky && resSky.resultados && resSky.resultados.length>0 && <div style={{marginTop:8,fontSize:15}}>{resSky.resultados.map((r,i)=><div key={i}>{r.ok?'✅':'⚠️'} {r.nombre||''}{r.ok ? ' → '+(r.ciudad||'subido') : ': '+r.error}</div>)}</div>}
         </div>); })()}
-      {filtro==='hechos' && zona!=='monteria' && (()=>{ const n = empacados.filter(esParaCobro).length; const p = cobro.paso; const btn = {minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}; return (
+      {filtro==='hechos' && zona!=='monteria' && !buscados && pasoSel==='cobrar' && (()=>{ const n = empacados.filter(esParaCobro).length; const p = cobro.paso; const btn = {minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}; return (
         <div className="pk-nota" style={{background:'#F1FAF4',borderColor:'#9CCFB0'}}>
-          <div><b>💬 Cobro de envíos de HOY:</b> {n>0 ? <>{n} pedido(s) de hoy empacado(s) sin cobro de envío.</> : 'No hay pedidos de hoy empacados pendientes de cobrar el envío.'}</div>{(()=>{ const v = empacados.filter(g=>esParaCobroCualquierDia(g) && !esParaCobro(g)).length; return v>0 ? <div style={{fontSize:14,marginTop:6,color:'var(--night-3)'}}>Solo se cobran los pedidos de hoy. Hay {v} de días anteriores sin cobro de envío en la app: no se incluyen (si alguno sí falta cobrarlo, hazlo tú por WhatsApp).</div> : null; })()}
+          <div><b>💬 Cobrar envío</b> (normalmente sale solo al tocar "Ya empaqué"; aquí quedan los que no se cobraron solos). <b>De hoy:</b> {n>0 ? <>{n} pedido(s) de hoy empacado(s) sin cobro de envío.</> : 'No hay pedidos de hoy empacados pendientes de cobrar el envío.'}</div>{(()=>{ const v = empacados.filter(g=>esParaCobroCualquierDia(g) && !esParaCobro(g)).length; return v>0 ? <div style={{fontSize:14,marginTop:6,color:'var(--night-3)'}}>Solo se cobran los pedidos de hoy. Hay {v} de días anteriores sin cobro de envío en la app: no se incluyen (si alguno sí falta cobrarlo, hazlo tú por WhatsApp).</div> : null; })()}
           {n>0 && !['cotizando','cotizado','enviando'].includes(p) && <button className="pk-btn ok" style={{...btn,marginTop:10}} onClick={cotizarCobro}>💬 Cobrar envíos ({n})</button>}
           {p==='cotizando' && <div style={{marginTop:8}}>Consultando el valor del envío de cada pedido en Skydropx…</div>}
           {p==='cotizado' && cobro.cot && <div style={{marginTop:8,fontSize:15}}>
@@ -1887,18 +1936,12 @@ function PedidosView({productos}){
           </div>}
           {p==='error' && <div style={{marginTop:8,color:'#C0392B'}}>⚠️ {cobro.error} <button className="pk-btn sec" style={{...btn,marginLeft:8,padding:'8px 12px'}} onClick={()=>setCobro({paso:''})}>Cerrar</button></div>}
         </div>); })()}
-      {filtro==='hechos' && zona!=='monteria' && (()=>{ const n = empacados.filter(esParaGuia).length; const T = cfgGuias.transportadora.charAt(0).toUpperCase()+cfgGuias.transportadora.slice(1); const caro = 15000; const p = guias.paso; return (
+      {filtro==='hechos' && zona!=='monteria' && !buscados && (pasoSel==='imprimir' || guias.paso || (pasoSel==='listos' && empacados.some(g=>g.filas.some(f=>f.skydropx_compra==='ok')))) && (()=>{ const n = empacados.filter(esParaGuia).length; const T = cfgGuias.transportadora.charAt(0).toUpperCase()+cfgGuias.transportadora.slice(1); const caro = 15000; const p = guias.paso; return (
         <div className="pk-nota" style={{background:'#FFF7EC',borderColor:'#E8C48A'}}>
-          <div><b>🖨️ Guías {T}:</b> {n>0 ? <>{n} pedido(s) con el envío pagado listos para comprar la guía{(()=>{ const h = empacados.filter(esParaGuia).filter(g=>g.filas.every(f=>new Date(f.created_at).getTime() >= _iniHoyG())).length; return n-h>0 ? <> (<b>{h} de hoy</b> y {n-h} de días anteriores)</> : ''; })()}.</> : 'No hay pedidos con el envío pagado pendientes de guía (primero se cobra el envío).'}{!cfgGuias.activa && <> <i>(La compra se activa después de la prueba; por ahora solo puedes ver cuánto costarían.)</i></>}</div>
-          {n>0 && p!=='cotizando' && p!=='comprando' && p!=='pdf' && p!=='cotizado' && <button className="pk-btn ok" style={{marginTop:10,minWidth:0,flex:'none',padding:'12px 16px',fontSize:17}} onClick={()=>cotizarGuias()}>{cfgGuias.activa ? '🖨️ Elegir y comprar guías ('+n+')' : '💲 Ver cuánto costarían ('+n+')'}</button>}
-          {/* por-que-no-sale-guia (3-dic, la jefa: "no todas se imprimen"): los empacados de envío nacional que NO entran, con el motivo */}
-          {!['cotizando','cotizado','comprando','pdf'].includes(p) && (()=>{ const nac = g => { const f = g.filas[0]||{}; return f.envio_direccion && !/^Recoge en tienda/i.test(f.envio_direccion) && !/monter[ií]a/i.test(f.envio_ciudad||''); };
-            const fuera = empacados.filter(g=>nac(g) && !esParaGuia(g) && !g.filas.some(f=>f.skydropx_compra==='ok' || f.skydropx_compra==='contraentrega' || f.skydropx_compra==='en_curso') && g.filas.every(f=>new Date(f.created_at).getTime() >= GUIAS_DESDE));
-            if(!fuera.length) return null;
-            const motivo = g => g.filas.some(f=>f.nota_jefa) ? 'tiene un aviso sin resolver' : g.filas.some(envioDeuda) ? 'no ha pagado el envío'+((g.filas.find(f=>f.envio_cobro_at)||{}).envio_cobro_at ? ' (se le cobró '+fechaAmable(g.filas.find(f=>f.envio_cobro_at).envio_cobro_at).toLowerCase()+')' : '') : !g.filas.some(f=>Number(f.envio_valor)>0) ? 'todavía no se le ha cobrado el envío' : 'falta confirmar el pago del envío';
-            return <div style={{marginTop:10,fontSize:14}}><b>⏳ Empacados que todavía NO pueden llevar guía ({fuera.length}):</b>{fuera.map(g=><div key={g.id}>• {(g.filas[0].envio_nombre||'').trim()} ({(g.filas[0].envio_ciudad||'').split(/[,-]/)[0].trim()}): {motivo(g)}</div>)}<div style={{color:'var(--night-3)',marginTop:3}}>Cuando paguen el envío, el bot lo marca solo y pasan arriba para comprar la guía.</div></div>; })()}
+          {pasoSel==='imprimir' && <div><b>🖨️ Guías {T}:</b> {n>0 ? <>{n} pedido(s) con el envío pagado listos para comprar la guía{(()=>{ const h = empacados.filter(esParaGuia).filter(g=>g.filas.every(f=>new Date(f.created_at).getTime() >= _iniHoyG())).length; return n-h>0 ? <> (<b>{h} de hoy</b> y {n-h} de días anteriores)</> : ''; })()}.</> : 'No hay pedidos con el envío pagado pendientes de guía (primero se cobra el envío).'}{!cfgGuias.activa && <> <i>(La compra se activa después de la prueba; por ahora solo puedes ver cuánto costarían.)</i></>}</div>}
+          {pasoSel==='imprimir' && n>0 && p!=='cotizando' && p!=='comprando' && p!=='pdf' && p!=='cotizado' && <button className="pk-btn ok" style={{marginTop:12,minWidth:0,flex:'none',padding:'16px 22px',fontSize:19,borderRadius:16}} onClick={()=>cotizarGuias()}>{cfgGuias.activa ? '🖨️ Imprimir guías ('+n+')' : '💲 Ver cuánto costarían ('+n+')'}</button>}
           {/* reimprimir-compradas + reimprimir-por-compra (26-nov): un botón por cada COMPRA (las guías que se compraron juntas), para no revolverlas. No compra nada de nuevo. */}
-          {(()=>{ const ya = empacados.filter(g=>g.filas.some(f=>f.skydropx_compra==='ok')); if(!ya.length || ['cotizando','cotizado','comprando','pdf'].includes(p)) return null;
+          {(()=>{ const ya = empacados.filter(g=>g.filas.some(f=>f.skydropx_compra==='ok')); if(!ya.length || pasoSel!=='listos' || ['cotizando','cotizado','comprando','pdf'].includes(p)) return null;
             const tG = g => Math.max(...g.filas.filter(f=>f.skydropx_compra==='ok').map(f=>new Date(f.updated_at||f.created_at).getTime()));
             const orden = ya.slice().sort((a,b)=>tG(b)-tG(a)); const tandas = [];
             orden.forEach(g=>{ const t = tandas[tandas.length-1]; if(t && t.desde - tG(g) < 20*60000){ t.gs.push(g); t.desde = tG(g); } else tandas.push({gs:[g], hasta:tG(g), desde:tG(g)}); });
@@ -1951,7 +1994,7 @@ function PedidosView({productos}){
           ? <div className="loading-page"><div className="spinner"/></div>
           : lista.length===0
             ? <div className="empty"><p style={{fontSize:18}}>{buscados ? 'No encontré a nadie con "'+busca.trim()+'" en los pedidos de los últimos 14 días.' : vacio}</p></div>
-            : lista.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/>)
+            : lista.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onDespachado={filtro==='hechos' && esNacG(g) && ['cobrar','esperando','imprimir'].includes(pasoDe(g)) && !g.filas.some(f=>f.skydropx_compra==='en_curso') && g.filas.every(f=>new Date(f.created_at).getTime() < _iniHoyG()) ? ()=>yaSalio(g) : null} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); setPasoEnv('imprimir'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/>)
         }
       </div>}
       {fotoGrande && <VisorFoto foto={fotoGrande} onClose={()=>setFotoGrande(null)}/>}
