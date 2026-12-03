@@ -1475,7 +1475,7 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
     <div className={`pk-card ${nuevo?'nuevo':''} ${empacado?'hecho':''}`}>
       <div className="pk-top">
         <div className="pk-nombre">{nombre}{nuevo && <span className="pk-nuevo">NUEVO</span>}</div>
-        <div className="pk-fecha">{fechaAmable(b.updated_at||b.created_at)}</div>
+        <div className="pk-fecha">{(()=>{ /* fecha-del-pedido (3-dic, Chispi): antes mostraba updated_at (último cambio, ej. al empacar) y un pedido de AYER salía "Hoy, 11:39" y confundía a la jefa. Ahora: cuándo se hizo el pedido */ const t = Math.min(...g.filas.map(f=>new Date(f.created_at).getTime()).filter(x=>x>0)); return isFinite(t) ? '🛍️ Pedido: '+fechaAmable(new Date(t).toISOString()) : fechaAmable(b.created_at); })()}</div>
       </div>
       {/* tel-clienta (23-nov): numero de WhatsApp de la clienta, o aviso si WhatsApp lo oculta (entonces se le escribe desde Chats) */}
       {!/^WB\./.test(String(b.cliente_telefono||'')) && <div style={{fontSize:15,color:'#6B5B73',margin:'-4px 0 8px'}}>📱 {numTel ? <>WhatsApp: <b style={{userSelect:'all'}}>{telBonito(numTel)}</b></> : 'WhatsApp no muestra su número: escríbele con el botón "Ver su chat"'}</div>}
