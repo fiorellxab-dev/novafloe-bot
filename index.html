@@ -1651,7 +1651,7 @@ function PedidosView({productos}){
         toast('⚠️ El envío de '+nom+' no se cobró (sale caro o no llega): quedó en Avisos');
         setPedidos(await DB.cargarPedidos()); return;
       }
-      const valor = valorCobro(r.precio); const vtxt = valor.toLocaleString('es-CO');
+      const valor = valorCobro(r.precio, uniR(r)); const vtxt = valor.toLocaleString('es-CO');
       const nombre = nom.split(/\s+/)[0] || 'hola'; const items = resumenItems(g); const ciudad = String(f.envio_ciudad||'').trim() || String(r.ciudad||'');
       const texto = 'Hola '+nombre+' 💕 tu pedido de Nova Floe ya está empacado y listo: '+items+'.\n\nEl envío a '+ciudad+' cuesta *$'+vtxt+'*. Para despacharlo, transfiere a:\n\nNequi o llave Bre-B: 3012582216\nTitular: Fiorella Aguirre\nValor: $'+vtxt+'\n\nY envíame por aquí la foto del comprobante. ¡Gracias!';
       const ahora = new Date().toISOString();
@@ -1786,7 +1786,11 @@ function PedidosView({productos}){
      envio_valor en el pedido (el bot ya sabe recibir el comprobante del envio y marcarlo pagado) y el mensaje sale por nf_salientes
      (texto normal si la clienta escribio en las ultimas 24 h; si no, plantilla de Meta 'nf_cobro_envio'). */
   const COBRO_CARO = 15000;
-  const valorCobro = precio => { const p = Number(precio)||0; const m = ENVIO_MARGEN >= 2000 ? ENVIO_MARGEN : 4000; return Math.max(Math.floor(p / 1000) * 1000 + m, Math.ceil((p + 2000) / 1000) * 1000); }; /* envio-margen + margen-miles-4000 + margen-piso-seguridad */
+  /* envio-por-jean (3-dic, Chispi): de 2 a 5 jeans el envío sube $2.000 por cada jean de más (6 o más = mayoreo, va aparte) */
+  const ENVIO_EXTRA_JEAN = 2000; const extraJeans = u => { u = Number(u)||1; return (u>=2 && u<6) ? (u-1)*ENVIO_EXTRA_JEAN : 0; };
+  const uniR = r => pedidos.filter(x=>(r.ids||[]).includes(x.id)).reduce((t,x)=>t+(Number(x.cantidad)||1),0) || 1;
+  const valorCobro = (precio, unidades) => valorBase(precio) + extraJeans(unidades);
+  const valorBase = precio => { const p = Number(precio)||0; const m = ENVIO_MARGEN >= 2000 ? ENVIO_MARGEN : 4000; return Math.max(Math.floor(p / 1000) * 1000 + m, Math.ceil((p + 2000) / 1000) * 1000); }; /* envio-margen + margen-miles-4000 + margen-piso-seguridad */
   /* cobro-solo-hoy (25-nov, la jefa): "Cobrar envíos" cobra SOLO los pedidos de HOY (hora Colombia). El 25-nov el botón les cobró a 6 clientas de ayer que ya se habían despachado. */
   const _desdeHoyCobro = new Date(hoyCO(0)+'T00:00:00-05:00').getTime();
   const esParaCobroCualquierDia = g => { const f = g.filas[0]||{}; return g.filas.every(x=>x.estado==='listo_para_enviar' && x.empacado && !x.nota_jefa && new Date(x.created_at).getTime() >= SKY_DESDE && !x.skydropx_compra && !(Number(x.envio_valor) > 0) && x.envio_pagado!==true && !x.envio_cobro_at /* nunca cobrar dos veces (ni a los anulados) */) && f.envio_direccion && !/^Recoge en tienda/i.test(f.envio_direccion) && !/monter[ií]a/i.test(f.envio_ciudad||''); };
@@ -1814,13 +1818,13 @@ function PedidosView({productos}){
     const cot = cobro.cot; if(!cot) return;
     const sel = cobro.sel || {}; const oks = cot.resultados.filter(r=>r.ok && sel[r.clave]);
     if(!oks.length){ toast('Marca al menos una clienta'); return; }
-    if(!confirm('¿Enviar el cobro del envío a '+oks.length+' clienta(s)?\n\n'+oks.map(r=>'• '+r.nombre+': $'+valorCobro(r.precio).toLocaleString('es-CO')).join('\n')+'\n\nLes llega por WhatsApp con los datos de Nequi para que paguen.')) return;
+    if(!confirm('¿Enviar el cobro del envío a '+oks.length+' clienta(s)?\n\n'+oks.map(r=>'• '+r.nombre+': $'+valorCobro(r.precio, uniR(r)).toLocaleString('es-CO')).join('\n')+'\n\nLes llega por WhatsApp con los datos de Nequi para que paguen.')) return;
     setCobro(c=>({...c, paso:'enviando'}));
     const res = []; const salientes = [];
     for(const r of oks){
       const g = (cobro.grupos||[]).find(x=>x.filas.some(f=>(r.ids||[]).includes(f.id)));
       const f = (g && g.filas[0]) || {};
-      const valor = valorCobro(r.precio); const vtxt = valor.toLocaleString('es-CO');
+      const valor = valorCobro(r.precio, uniR(r)); const vtxt = valor.toLocaleString('es-CO');
       const nombre = String(f.envio_nombre||'').trim().split(/\s+/)[0] || 'hola';
       const items = g ? resumenItems(g) : 'tu pedido';
       const ciudad = String(f.envio_ciudad||'').trim() || String(r.ciudad||'');
@@ -1953,8 +1957,8 @@ function PedidosView({productos}){
             </div>}
             {cobro.cot.resultados.map((r,i)=><label key={i} style={{...(r.ok && r.precio>COBRO_CARO ? {color:'#C0392B',fontWeight:700} : {}), display:'flex', alignItems:'center', gap:10, padding:'5px 0', cursor: r.ok ? 'pointer' : 'default'}}>
               {r.ok ? <input type="checkbox" style={{width:22,height:22,flex:'none'}} checked={!!(cobro.sel||{})[r.clave]} onChange={e=>{ const v = e.target.checked; setCobro(c=>({...c, sel:{...(c.sel||{}), [r.clave]:v}})); }}/> : <span style={{width:22,flex:'none',textAlign:'center'}}>⚠️</span>}
-              <span>{r.nombre}{r.ok ? <> → {r.ciudad}: Skydropx ${Number(r.precio).toLocaleString('es-CO')} → <b>cobrar ${valorCobro(r.precio).toLocaleString('es-CO')}</b>{r.precio>COBRO_CARO ? ' 🔴 ENVÍO CARO: revisa qué hacer' : ''}</> : ': '+errAmable(r.error)}</span></label>)}
-            {(()=>{ const m = cobro.cot.resultados.filter(r=>r.ok && (cobro.sel||{})[r.clave]); return <div style={{marginTop:8,fontSize:17}}><b>Marcadas: {m.length} · Total a cobrar ${m.reduce((t,r)=>t+valorCobro(r.precio),0).toLocaleString('es-CO')}</b> <span style={{fontSize:14,color:'var(--night-3)'}}>(solo se les escribe a las marcadas)</span></div>; })()}
+              <span>{r.nombre}{r.ok ? <> → {r.ciudad}: Skydropx ${Number(r.precio).toLocaleString('es-CO')} → <b>cobrar ${valorCobro(r.precio, uniR(r)).toLocaleString('es-CO')}</b>{extraJeans(uniR(r))>0 ? <span style={{fontSize:13,color:'var(--night-3)'}}> (son {uniR(r)} jeans: +${extraJeans(uniR(r)).toLocaleString('es-CO')})</span> : ''}{r.precio>COBRO_CARO ? ' 🔴 ENVÍO CARO: revisa qué hacer' : ''}</> : ': '+errAmable(r.error)}</span></label>)}
+            {(()=>{ const m = cobro.cot.resultados.filter(r=>r.ok && (cobro.sel||{})[r.clave]); return <div style={{marginTop:8,fontSize:17}}><b>Marcadas: {m.length} · Total a cobrar ${m.reduce((t,r)=>t+valorCobro(r.precio, uniR(r)),0).toLocaleString('es-CO')}</b> <span style={{fontSize:14,color:'var(--night-3)'}}>(solo se les escribe a las marcadas)</span></div>; })()}
             <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
               <button className="pk-btn ok" style={btn} onClick={enviarCobros}>💬 Enviar cobro a las marcadas</button>
               <button className="pk-btn sec" style={btn} onClick={()=>setCobro({paso:''})}>Cerrar</button>
