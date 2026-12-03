@@ -2786,7 +2786,7 @@ function ChatsView({onPend}){
   const qTxt = _nz(busca), qDig = String(busca||'').replace(/\D/g,'');
   const coincide = c => { if(!qTxt) return true; const nom = _nz(nombreChat(c)+' '+(c.nombre||'')); const dig = String(c.telefono||'').replace(/\D/g,'')+' '+String(c.telefono_real||'').replace(/\D/g,''); return (qTxt.length>=2 && qTxt.split(' ').every(w=>nom.includes(w))) || (qDig.length>=4 && dig.includes(qDig.startsWith('57')&&qDig.length>10 ? qDig.slice(2) : qDig)); };
   const baseBusqueda = (largos && largos.length ? largos : (chats||[]));
-  const lista = qTxt ? baseBusqueda.filter(coincide) : (filtro==='atender' ? pend : filtro==='historial' ? (largos||[]) : (chats||[]));
+  const lista = qTxt ? baseBusqueda.filter(coincide) : (filtro==='atender' ? pend : filtro==='historial' ? (largos||chats||[]) /* historial-sin-ruedita: mientras carga se ven los recientes */ : (chats||[]));
   return (
     <div>
       <div style={{padding:'12px 16px 0'}}>
@@ -2800,7 +2800,8 @@ function ChatsView({onPend}){
       </div>
       {filtro==='atender' && <div className="pk-nota">Aquí aparecen las clientas que escribieron y <b>no recibieron respuesta</b>, las que pidieron asesora, los pagos por revisar y las que querían comprar pero no quedó pedido (últimos 3 días). Toca un chat para leerlo.</div>}
       <div className="ch-list">
-        {(chats===null || (filtro==='historial' && !largos && !qTxt)) ? <div className="loading-page" style={{flexDirection:'column',gap:12}}><div className="spinner"/>{filtro==='historial' && <div style={{fontSize:16,color:'var(--night-2)',textAlign:'center'}}>Cargando todo el historial… {avanceL>0 ? avanceL+'%' : ''}<br/><span style={{fontSize:14,color:'var(--night-3)'}}>La primera vez tarda un poco; después es rápido.</span></div>}</div>
+        {filtro==='historial' && cargandoLargos && !qTxt && <div className="pk-nota" style={{background:'#EEF4FB',borderColor:'#9DB8D9',margin:'0 0 10px'}}>⏳ <b>Cargando todo el historial… {avanceL>0 ? avanceL+'%' : ''}</b> Mientras tanto ves los chats recientes; la primera vez tarda un poco, después es rápido.</div>}
+        {chats===null ? <div className="loading-page" style={{flexDirection:'column',gap:12}}><div className="spinner"/>{filtro==='historial' && <div style={{fontSize:16,color:'var(--night-2)',textAlign:'center'}}>Cargando todo el historial… {avanceL>0 ? avanceL+'%' : ''}<br/><span style={{fontSize:14,color:'var(--night-3)'}}>La primera vez tarda un poco; después es rápido.</span></div>}</div>
           : lista.length===0 ? <div className="empty"><p style={{fontSize:18}}>{qTxt ? (cargandoLargos ? 'Buscando…' : 'No encontré ningún chat con ese nombre o número.') : filtro==='atender' ? 'Todo al día: no hay clientas esperando.' : 'Todavía no hay chats en los últimos 3 días.'}</p></div>
           : lista.map(c=>{
               const tags = etiquetasChat(c);
