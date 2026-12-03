@@ -723,12 +723,18 @@ const DB = {
     return data||[];
   },
   /* historial-completo-chats (23-nov): nf_chats_resumen trae maximo 400 chats; aqui se completan TODAS las clientas desde nf_conversaciones */
-  async chatsHistoricos(){
+  async chatsHistoricos(alAvanzar){ /* historial-por-partes (3-dic): antes bajaba los ~38.000 mensajes en 39 pedidos a la vez y el navegador se quedaba sin recursos; ahora de a 4, con reintentos, y recuerda lo ya bajado */
     const rpc = await DB.chatsResumen(24*3650);
     const conocidos = new Set(rpc.map(c=>c.telefono));
-    const {count} = await sb.from('nf_conversaciones').select('id',{count:'exact',head:true});
-    const pags = []; for(let o=0;o<(count||0);o+=1000) pags.push(sb.from('nf_conversaciones').select('telefono,created_at').order('id',{ascending:true}).range(o,o+999));
-    const ult = {}; for(const r of await Promise.all(pags)) for(const x of (r.data||[])) if(!ult[x.telefono] || x.created_at > ult[x.telefono]) ult[x.telefono] = x.created_at;
+    let cache = {}; try{ cache = JSON.parse(localStorage.getItem('nf_chats_hist_v2')||'{}') || {}; }catch(e){ cache = {}; }
+    const ult = cache.ult || {}; const hasta = cache.hasta || null; let maxAt = hasta;
+    const leerC = () => { let q = sb.from('nf_conversaciones').select('telefono,created_at'); return hasta ? q.gte('created_at', hasta) : q; };
+    let cq = sb.from('nf_conversaciones').select('id',{count:'exact',head:true}); if(hasta) cq = cq.gte('created_at', hasta);
+    const {count, error:errC} = await cq; if(errC) throw errC;
+    const offs = []; for(let o=0;o<(count||0);o+=1000) offs.push(o);
+    const pagina = async o => { for(let t=0;t<3;t++){ const r = await leerC().order('created_at',{ascending:true}).range(o,o+999); if(!r.error) return r.data||[]; await new Promise(z=>setTimeout(z,800*(t+1))); } throw new Error('no se pudo leer el historial'); };
+    for(let i=0;i<offs.length;i+=4){ const lote = await Promise.all(offs.slice(i,i+4).map(pagina)); for(const d of lote) for(const x of d){ if(!ult[x.telefono] || x.created_at > ult[x.telefono]) ult[x.telefono] = x.created_at; if(!maxAt || x.created_at > maxAt) maxAt = x.created_at; } if(alAvanzar) alAvanzar(Math.min(99, Math.round((i+lote.length)*100/offs.length))); }
+    try{ localStorage.setItem('nf_chats_hist_v2', JSON.stringify({hasta:maxAt, ult})); }catch(e){}
     const nombres = {}; for(let o=0;o<20000;o+=1000){ const {data} = await sb.from('nf_pedidos').select('cliente_telefono,cliente_nombre,envio_nombre').order('created_at',{ascending:true}).range(o,o+999); (data||[]).forEach(p=>{ const n = String(p.envio_nombre||p.cliente_nombre||'').trim(); if(n && n.length>1) nombres[p.cliente_telefono] = n; }); if(!data || data.length<1000) break; }
     const extra = Object.entries(ult).filter(([t])=>!conocidos.has(t)).map(([t,at])=>({telefono:t, ultimo_rol:'assistant', ultimo_texto:'Chat anterior: tócalo para leerlo', ultimo_at:at, ultimo_media:false, nombre:nombres[t]||'', telefono_real:null}));
     return [...rpc, ...extra.sort((a,b)=>String(b.ultimo_at).localeCompare(String(a.ultimo_at)))];
@@ -2753,8 +2759,9 @@ function ChatsView({onPend}){
   const [busca, setBusca] = useState('');
   const [largos, setLargos] = useState(null);
   const [cargandoLargos, setCargandoLargos] = useState(false);
+  const [avanceL, setAvanceL] = useState(0);
   const largosAt = React.useRef(0);
-  async function cargarLargos(){ if(cargandoLargos || Date.now()-largosAt.current < 60000) return; largosAt.current = Date.now(); setCargandoLargos(true); try{ setLargos((await DB.chatsHistoricos()) /* historial-completo-chats */.filter(c=>!/^WB.57399/.test(String(c.telefono||'')))); }catch(e){} setCargandoLargos(false); }
+  async function cargarLargos(){ if(cargandoLargos || Date.now()-largosAt.current < 60000) return; largosAt.current = Date.now(); setCargandoLargos(true); setAvanceL(0); try{ setLargos((await DB.chatsHistoricos(setAvanceL)) /* historial-completo-chats */.filter(c=>!/^WB.57399/.test(String(c.telefono||'')))); }catch(e){ largosAt.current = 0; setLargos(l=>l || (chats||[])); toast('No se pudo cargar todo el historial (internet lento). Toca "Todo el historial" otra vez para reintentar.'); } setCargandoLargos(false); }
   async function cargar(){
     try{ setChats((await DB.chatsResumen(72)).filter(c=>!/^WB.57399/.test(String(c.telefono||'')))); } /* sin-chats-prueba (23-nov): los chats de prueba de Claude (numeros 57399...) no se muestran */
     catch(e){ toast('No se pudo hacer: revisa el internet y vuelve a intentar.'+(e && e.message && !/fetch|network/i.test(e.message) ? ' ('+e.message+')' : '')); setChats(prev=>prev||[]); }
@@ -2793,7 +2800,7 @@ function ChatsView({onPend}){
       </div>
       {filtro==='atender' && <div className="pk-nota">Aquí aparecen las clientas que escribieron y <b>no recibieron respuesta</b>, las que pidieron asesora, los pagos por revisar y las que querían comprar pero no quedó pedido (últimos 3 días). Toca un chat para leerlo.</div>}
       <div className="ch-list">
-        {(chats===null || (filtro==='historial' && !largos && !qTxt)) ? <div className="loading-page"><div className="spinner"/></div>
+        {(chats===null || (filtro==='historial' && !largos && !qTxt)) ? <div className="loading-page" style={{flexDirection:'column',gap:12}}><div className="spinner"/>{filtro==='historial' && <div style={{fontSize:16,color:'var(--night-2)',textAlign:'center'}}>Cargando todo el historial… {avanceL>0 ? avanceL+'%' : ''}<br/><span style={{fontSize:14,color:'var(--night-3)'}}>La primera vez tarda un poco; después es rápido.</span></div>}</div>
           : lista.length===0 ? <div className="empty"><p style={{fontSize:18}}>{qTxt ? (cargandoLargos ? 'Buscando…' : 'No encontré ningún chat con ese nombre o número.') : filtro==='atender' ? 'Todo al día: no hay clientas esperando.' : 'Todavía no hay chats en los últimos 3 días.'}</p></div>
           : lista.map(c=>{
               const tags = etiquetasChat(c);
