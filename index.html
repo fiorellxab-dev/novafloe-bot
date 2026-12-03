@@ -421,13 +421,18 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .pk-btn.ok{background:#3D7A5A;color:#fff}
 .pk-btn.sec{background:var(--white);border:2px solid var(--border);color:var(--night-2)}
 .pedidos-list{display:flex;flex-direction:column;gap:12px;padding:1rem 1.25rem 2rem;}
-.pk-dia{margin:14px 0 0;padding:12px 16px;border-left:7px solid var(--c);background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.pk-dia{margin:26px 0 2px;padding:16px 20px;background:var(--c);color:#fff;border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.14)}
 .pk-dia:first-child{margin-top:0}
-.pk-dia-t{font-weight:800;font-size:19px;color:var(--c);display:flex;align-items:center;flex-wrap:wrap;gap:4px}
-.pk-dia-t span{font-weight:600;font-size:15px;color:var(--night-3)}
-.pk-dia-s{font-size:14px;margin-top:4px;color:var(--night-2,#444)}
-.pk-dia.chico{margin:10px 0 4px;padding:6px 10px;box-shadow:none;background:#FAF8F5}
+.pk-dia-t{font-weight:900;font-size:23px;letter-spacing:.3px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.pk-dia-f{font-weight:600;font-size:17px;opacity:.95;letter-spacing:0}
+.pk-dia-n{margin-left:auto;font-weight:800;font-size:15px;background:rgba(255,255,255,.25);padding:4px 12px;border-radius:999px;letter-spacing:0}
+.pk-dia-s{font-size:15px;margin-top:8px;background:rgba(255,255,255,.18);padding:8px 12px;border-radius:10px;line-height:1.35}
+.pk-dia.chico{margin:12px 0 4px;padding:8px 12px;box-shadow:none;border-radius:12px}
 .pk-dia.chico .pk-dia-t{font-size:16px}
+.pk-dia.chico .pk-dia-f{font-size:14px}
+.pk-dia.chico .pk-dia-n{font-size:13px;padding:2px 10px}
+.pk-dia.chico .pk-dia-s{font-size:13px;margin-top:5px;padding:5px 9px}
+.pk-dia-marca{margin:0 0 -12px;position:relative;z-index:1;align-self:flex-start;background:var(--c);color:#fff;font-weight:800;font-size:14px;padding:5px 12px;border-radius:10px 10px 0 0}
 .pedido-card{
   background:var(--white);border:1px solid var(--border);border-radius:var(--r);
   padding:1rem;display:flex;flex-direction:column;gap:8px;
@@ -1717,9 +1722,9 @@ function PedidosView({productos}){
   /* guias-por-dia (3-dic, Chispi): en "Imprimir guía" los pedidos van separados por día (HOY / AYER / lunes 1 de diciembre) con aviso en los viejos, para no imprimir guías de paquetes que ya salieron */
   const diaCO = t => new Date(t).toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
   const fechaG = g => Math.min(...g.filas.map(f=>new Date(f.created_at).getTime()));
-  const tituloDia = t => { const k = diaCO(t), d = Math.round((Date.parse(diaCO(Date.now())+'T12:00:00Z') - Date.parse(k+'T12:00:00Z'))/864e5); const larga = new Date(k+'T12:00:00Z').toLocaleDateString('es-CO',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).replace(',', ''); return {d, txt: d<=0 ? 'HOY · '+larga : d===1 ? 'AYER · '+larga : larga.charAt(0).toUpperCase()+larga.slice(1)+' · hace '+d+' días'}; };
-  const cabezaDiaJSX = (t, n, chico, onMarcarDia, paso) => { const {d, txt} = tituloDia(t); const c = d<=0 ? '#2F6B4C' : d===1 ? '#B07820' : '#C0392B'; return <div className={'pk-dia'+(chico?' chico':'')} style={{'--c':c}}>
-      <div className="pk-dia-t">{d<=0 ? '📦' : '⚠️'} {txt} <span>· {n} pedido{n===1?'':'s'}</span>{onMarcarDia && <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'4px 10px',fontSize:13,marginLeft:8}} onClick={e=>{ e.preventDefault(); onMarcarDia(); }}>☑️ Marcar los de este día</button>}</div>
+  const tituloDia = t => { const k = diaCO(t), d = Math.round((Date.parse(diaCO(Date.now())+'T12:00:00Z') - Date.parse(k+'T12:00:00Z'))/864e5); const larga = new Date(k+'T12:00:00Z').toLocaleDateString('es-CO',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).replace(',', ''); return {d, larga, txt: d<=0 ? 'PEDIDOS DE HOY' : d===1 ? 'PEDIDOS DE AYER' : 'PEDIDOS DEL '+larga.toUpperCase()}; }; /* barra-dia-grande (Chispi: barra llamativa entre días para que la jefa no crea que un pedido viejo es de hoy) */
+  const cabezaDiaJSX = (t, n, chico, onMarcarDia, paso) => { const {d, txt, larga} = tituloDia(t); const c = d<=0 ? '#2F6B4C' : d===1 ? '#B07820' : '#C0392B'; return <div className={'pk-dia'+(chico?' chico':'')} style={{'--c':c}}>
+      <div className="pk-dia-t">{d<=0 ? '📦' : '⚠️'} {txt}<span className="pk-dia-f">{d<=1 ? larga : 'hace '+d+' días'}</span><span className="pk-dia-n">{n} pedido{n===1?'':'s'}</span>{onMarcarDia && <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'4px 10px',fontSize:13,marginLeft:8}} onClick={e=>{ e.preventDefault(); onMarcarDia(); }}>☑️ Marcar los de este día</button>}</div>
       {d>0 && !['listos','monteria'].includes(paso) && <div className="pk-dia-s">{chico ? 'Pedidos viejos: márcalos solo si estás segura de que todavía NO se han despachado.' : paso==='imprimir' ? <>¿Ya los despachaste? Si ya salieron, toca <b>🚚 Ya lo envié</b> en su tarjeta para que no se imprima su guía otra vez.</> : <>Son de días anteriores: revisa si ya se despacharon. Si ya salieron, toca <b>🚚 Ya lo envié</b> en su tarjeta.</>}</div>}
     </div>; };
   const fechaPedR = r => { const fs = pedidos.filter(p=>(r.ids||[]).includes(p.id)); return fs.length ? Math.min(...fs.map(f=>new Date(f.created_at).getTime())) : 0; };
@@ -2009,7 +2014,7 @@ function PedidosView({productos}){
           ? <div className="loading-page"><div className="spinner"/></div>
           : lista.length===0
             ? <div className="empty"><p style={{fontSize:18}}>{buscados ? 'No encontré a nadie con "'+busca.trim()+'" en los pedidos de los últimos 14 días.' : vacio}</p></div>
-            : lista.map((g,i)=><React.Fragment key={g.id}>{filtro==='hechos' && !buscados && (i===0 || diaCO(fechaG(lista[i-1]))!==diaCO(fechaG(g))) && cabezaDiaJSX(fechaG(g), lista.filter(x=>diaCO(fechaG(x))===diaCO(fechaG(g))).length, false, null, pasoSel)}<PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onDespachado={filtro==='hechos' && esNacG(g) && ['cobrar','esperando','imprimir'].includes(pasoDe(g)) && !g.filas.some(f=>f.skydropx_compra==='en_curso') ? ()=>yaSalio(g) /* ya-envie-cualquier-dia */ : null} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); setPasoEnv('imprimir'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/></React.Fragment>)
+            : lista.map((g,i)=><React.Fragment key={g.id}>{filtro==='hechos' && !buscados && (i===0 || diaCO(fechaG(lista[i-1]))!==diaCO(fechaG(g))) && cabezaDiaJSX(fechaG(g), lista.filter(x=>diaCO(fechaG(x))===diaCO(fechaG(g))).length, false, null, pasoSel)}{filtro==='hechos' && !buscados && (()=>{ const td = tituloDia(fechaG(g)); return td.d>0 ? <div className="pk-dia-marca" style={{'--c': td.d===1 ? '#B07820' : '#C0392B'}}>📅 Este pedido es {td.d===1 ? 'de AYER' : 'del '+td.larga+' (hace '+td.d+' días)'}, no de hoy</div> : null; })()}<PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={marcar} onRevisado={revisado} onEnvioPagado={envioPagado} onQuitarAviso={quitarAviso} puedeSky={!cfgGuias.activa && esParaSky(g)} subiendoSky={subiendoSky} onSky={()=>subirSky(g)} onSoltar={soltar} guardadosDe={guardadosDe} onDespachado={filtro==='hechos' && esNacG(g) && ['cobrar','esperando','imprimir'].includes(pasoDe(g)) && !g.filas.some(f=>f.skydropx_compra==='en_curso') ? ()=>yaSalio(g) /* ya-envie-cualquier-dia */ : null} onGuia={cfgGuias.activa && esParaGuia(g) && zona!=='monteria' ? ()=>{ setBusca(''); setFiltro('hechos'); setPasoEnv('imprimir'); cotizarGuias(g); window.scrollTo({top:0,behavior:'smooth'}); } : null} onReimprimir={reimprimir} fotosCobro={fotosCobro} onVerFoto={setFotoGrande}/></React.Fragment>)
         }
       </div>}
       {fotoGrande && <VisorFoto foto={fotoGrande} onClose={()=>setFotoGrande(null)}/>}
