@@ -2411,7 +2411,7 @@ function ChatDetalle({c, onBack, atendido, onAtendido}){
     if(!ventanaAbierta){ toast('Pasaron más de 24 h: WhatsApp no deja escribirle hasta que ella escriba'); return; }
     setEnvio({estado:'enviando'});
     try{
-      const hasta = new Date(Date.now() + 365*864e5).toISOString(), ahora = new Date().toISOString();
+      const hasta = new Date(Date.now() + 12*3600e3).toISOString() /* calla-12h (Chispi 3-dic): antes era un año y se perdían ventas */, ahora = new Date().toISOString();
       const h = await sb.from('nf_humano').upsert(idsHumano.map(id=>({id, hasta, actualizado:ahora})), {onConflict:'id'}); if(h.error) throw h.error;
       setHumano(true);
       const {data, error} = await sb.from('nf_salientes').insert({telefono:c.telefono, texto:t}).select('id').single(); if(error) throw error;
@@ -2443,7 +2443,7 @@ function ChatDetalle({c, onBack, atendido, onAtendido}){
         {num && <a className="pk-btn ok ch-wa" href={'https://wa.me/'+num} target="_blank" rel="noopener noreferrer">Escribirle por WhatsApp</a>}
         {!atendido && tags.length>0 && <button className="pk-btn sec" onClick={onAtendido}>Ya lo atendí</button>}
       </div>
-      {humano && <div className="ch-humano">🙋 <b>La estás atendiendo tú:</b> el bot no le responde a esta clienta. <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 14px',fontSize:16,marginLeft:6}} onClick={devolverAlBot}>🤖 Devolver al bot</button></div>}
+      {humano && <div className="ch-humano">🙋 <b>La estás atendiendo tú:</b> el bot no le responde a esta clienta por <b>12 horas</b> (después vuelve solo). <button className="pk-btn sec" style={{minWidth:0,flex:'none',padding:'8px 14px',fontSize:16,marginLeft:6}} onClick={devolverAlBot}>🤖 Devolver al bot</button></div>}
       <PedidoEnChat tel={c.telefono}/>
       <div className="ch-msgs">
         {msgs===null ? <div className="loading-page"><div className="spinner"/></div>
@@ -2468,7 +2468,7 @@ function ChatDetalle({c, onBack, atendido, onAtendido}){
           <textarea className="ch-txt" rows={2} value={texto} onChange={e=>setTexto(e.target.value)} placeholder="Escríbele a la clienta…" maxLength={2000}/>
           <button className="pk-btn ok ch-enviar" disabled={!texto.trim() || (envio && envio.estado==='enviando')} onClick={enviar}>{envio && envio.estado==='enviando' ? 'Enviando…' : 'Enviar'}</button>
         </>}
-        {envio && envio.estado==='enviado' && <div className="ch-env ok">✓ Enviado. El bot ya no le responde a esta clienta hasta que toques "Devolver al bot".</div>}
+        {envio && envio.estado==='enviado' && <div className="ch-env ok">✓ Enviado. El bot se calla con esta clienta por 12 horas (o hasta que toques "Devolver al bot").</div>}
         {envio && envio.estado==='error' && <div className="ch-env mal">⚠️ {envio.error}</div>}
       </div>
     </div>
