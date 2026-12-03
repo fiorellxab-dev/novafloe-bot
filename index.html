@@ -1485,6 +1485,7 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
         <div className="pk-nombre">{nombre}{nuevo && <span className="pk-nuevo">NUEVO</span>}</div>
         <div className="pk-fecha">{(()=>{ /* fecha-del-pedido (3-dic, Chispi): antes mostraba updated_at (último cambio, ej. al empacar) y un pedido de AYER salía "Hoy, 11:39" y confundía a la jefa. Ahora: cuándo se hizo el pedido */ const t = Math.min(...g.filas.map(f=>new Date(f.created_at).getTime()).filter(x=>x>0)); return isFinite(t) ? '🛍️ Pedido: '+fechaAmable(new Date(t).toISOString()) : fechaAmable(b.created_at); })()}</div>
       </div>
+      {b.estado!=='pidiendo_datos_envio' && (b.envio_direccion || b.envio_ciudad) && <div style={{display:'inline-block',fontSize:14,fontWeight:700,padding:'3px 10px',borderRadius:999,margin:'-2px 0 8px',background: esRecoge ? '#FBF1F6' : /monter[ií]a/i.test(b.envio_ciudad||'') ? '#FBF1F6' : '#EEF4FB', color: esRecoge || /monter[ií]a/i.test(b.envio_ciudad||'') ? '#8A4B6B' : '#2F5FA8'}}>{esRecoge ? '🏪 Recoge en tienda' : /monter[ií]a/i.test(b.envio_ciudad||'') ? '🏠 Domicilio en Montería' : '🚚 Envío a '+String(b.envio_ciudad||'').split(',')[0].trim()}</div>}{/* destino-en-tarjeta (sin-zona-3dic) */}
       {/* tel-clienta (23-nov): numero de WhatsApp de la clienta, o aviso si WhatsApp lo oculta (entonces se le escribe desde Chats) */}
       {!/^WB\./.test(String(b.cliente_telefono||'')) && <div style={{fontSize:15,color:'#6B5B73',margin:'-4px 0 8px'}}>📱 {numTel ? <>WhatsApp: <b style={{userSelect:'all'}}>{telBonito(numTel)}</b></> : 'WhatsApp no muestra su número: escríbele con el botón "Ver su chat"'}</div>}
       {(()=>{ /* camino-envio: en qué paso va este paquete */ const nac = b.envio_direccion && !esRecoge && !/monter[ií]a/i.test(b.envio_ciudad||''); if(!nac || esperando || b.estado!=='listo_para_enviar' || guardado) return null;
@@ -1584,8 +1585,8 @@ function PedidosView({productos}){
   const [busca, setBusca] = useState(''); /* buscador-pedidos (26-nov): buscar una clienta por nombre, teléfono o ciudad en todos los pedidos */
   const [subiendoSky, setSubiendoSky] = useState(false);
   const [resSky, setResSky] = useState(null);
-  const [zona, setZonaS] = useState(()=>{ try{ return localStorage.getItem('nf_zona_pedidos')||'todos'; }catch(e){ return 'todos'; } });
-  const setZona = z => { setZonaS(z); try{ localStorage.setItem('nf_zona_pedidos', z); }catch(e){} };
+  const zona = 'todos'; /* sin-zona-3dic (Chispi): se quitó Todos/Envío nacional/Montería; Montería ya tiene su paso propio y cada tarjeta dice a dónde va */ try{ localStorage.removeItem('nf_zona_pedidos'); }catch(e){}
+  
   const [guias, setGuias] = useState({paso:''});
   const [pasoEnv, setPasoEnv] = useState(''); /* camino-envio */
   const [cobro, setCobro] = useState({paso:''}); /* cobro-envio-app */
@@ -1913,10 +1914,6 @@ function PedidosView({productos}){
 
   return (
     <div>
-      <div className="pk-zona">
-        {[['todos','Todos',cuentaZona('todos')],['afuera','🚚 Envío nacional',cuentaZona('afuera')],['monteria','🏠 Montería',cuentaZona('monteria')]].map(([z,t,n])=>
-          <button key={z} className={zona===z?'on':''} onClick={()=>setZona(z)}>{t}{n>0 && <span className="n">{n}</span>}</button>)}
-      </div>
       <div className="pk-chips">
         <button className={`pk-chip ${filtro==='listo'?'on':''}`} onClick={()=>setFiltro('listo')}>Listo para enviar ({porEmpacar.length})</button>
         <button className={`pk-chip ${filtro==='hechos'?'on':''}`} onClick={()=>setFiltro('hechos')}>Ya empacados ({empacados.length})</button>
