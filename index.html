@@ -2744,7 +2744,7 @@ function CitasView({onPend}){
   const hist = citas.filter(c=>c.estado!=='pendiente').sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)));
   return (
     <div className="pedidos-list">
-      <div className="pk-falta" style={{background:'#F7F3F5',color:'var(--night-2)'}}>Aquí salen las citas que agenda el bot: quién viene, qué día, a qué hora y su número. Punto físico: Cra 19W #15-22, Vallejo · 10 a 12 y 3 a 6.</div>
+      <div className="pk-falta" style={{background:'#F7F3F5',color:'var(--night-2)'}}>Ya no se agendan citas: la tienda está abierta al público. Aquí solo quedan las que ya estaban agendadas; cuando pasen, esta pestaña desaparece sola.</div>
       {!grupos.length && <div className="pk-falta">No hay citas pendientes.</div>}
       {grupos.map(([t, l])=> <React.Fragment key={t}><div className="pk-envio" style={{background:'transparent',padding:'6px 2px 0'}}><div className="t">{t} ({l.length})</div></div>{l.map(c=> <CitaCard key={c.id} c={c} onMarcar={marcar}/>)}</React.Fragment>)}
     </div>
@@ -2992,8 +2992,8 @@ function App(){
   useEffect(()=>{ const f = ()=>{ setView('chats'); window.scrollTo(0,0); }; window.addEventListener('nf-abrir-chat', f); return ()=>window.removeEventListener('nf-abrir-chat', f); },[]); /* abrir-chat-desde-pedido */
   const [chatsPend, setChatsPend] = useState(0);
   const [pedPend, setPedPend] = useState(0); /* aviso-pedidos */ const [pedAvisos, setPedAvisos] = useState(0); /* pedidos-simples */
-  const [citasPend, setCitasPend] = useState(0); /* citas */
-  useEffect(()=>{ let vivo = true; const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const {data} = await sb.from('nf_citas').select('fecha,hora').eq('estado','pendiente').gte('fecha', hoyCO(0)).lte('fecha', hoyCO(1)); /* citas-solo-proximas */ if(vivo) setCitasPend((data||[]).filter(c=>!(c.fecha===hoyCO(0) && citaYaPaso(c))).length); }catch(e){} }; f(); const t = setInterval(f, 60000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
+  const [citasPend, setCitasPend] = useState(0); /* citas */ const [hayCitas, setHayCitas] = useState(false); /* sin-citas (7-dic): la tienda ya está abierta al público; la pestaña solo sale mientras queden citas viejas por venir */
+  useEffect(()=>{ let vivo = true; const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const {data} = await sb.from('nf_citas').select('fecha,hora').eq('estado','pendiente').gte('fecha', hoyCO(0)); /* citas-solo-proximas */ if(vivo && data){ const _cv = data.filter(c=>!(c.fecha===hoyCO(0) && citaYaPaso(c))); setHayCitas(_cv.length>0); setCitasPend(_cv.filter(c=>c.fecha<=hoyCO(1)).length); } }catch(e){} }; f(); const t = setInterval(f, 60000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
   const [alertaEnt, setAlertaEnt] = useState(null); /* alerta-entrega */
   /* quitar-alertas (12-nov): cada aviso rojo se puede quitar. Clientas esperando: se ocultan las que ya se quitaron; si aparece una NUEVA, el aviso vuelve solo con ella. Inventario/atención: se ocultan hasta que el texto cambie. Se recuerda en este dispositivo. */
   const [quitadas, setQuitadas] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('nf_alertas_quitadas')||'{}'); }catch(e){ return {}; } });
@@ -3107,7 +3107,7 @@ function App(){
         <button className={`tab ${view==='pedidos'?'on':''}`} onClick={()=>setView('pedidos')}>Pedidos vendidos{pedPend>0 && <span className="tab-n">{pedPend}</span>}</button>
         <button className={`tab ${view==='avisos'?'on':''}`} onClick={()=>setView('avisos')}>Avisos{nAvisos>0 && <span className="tab-n">{nAvisos}</span>}</button>{/* pestaña-avisos */}
         <button className={`tab ${view==='chats'?'on':''}`} onClick={()=>setView('chats')}>Chats{chatsPend>0 && <span className="tab-n">{chatsPend}</span>}</button>
-        <button className={`tab ${view==='citas'?'on':''}`} onClick={()=>setView('citas')}>Citas{citasPend>0 && <span className="tab-n">{citasPend}</span>}</button>
+        {(hayCitas || view==='citas') && <button className={`tab ${view==='citas'?'on':''}`} onClick={()=>setView('citas')}>Citas{citasPend>0 && <span className="tab-n">{citasPend}</span>}</button>}{/* sin-citas */}
         {/* sin-etiquetas (3-dic, Chispi): nunca se usaba; la página /etiquetas/ sigue existiendo */}
         <button className={`tab ${view==='cuentas'?'on':''}`} onClick={()=>setView('cuentas')}>Cuentas del bot</button>{/* cuentas-bot */}
         <button className={`tab ${view==='ajustes'?'on':''}`} onClick={()=>setView('ajustes')}>Ajustes</button>{/* ajustes-jefa */}
