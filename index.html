@@ -720,7 +720,39 @@ const DB = {
   async chatsResumen(h){
     const {data,error} = await sb.rpc('nf_chats_resumen',{p_horas:h||72});
     if(error) throw error;
-    return data||[];
+    return await DB.quitarEtiquetasResueltas(data||[]);
+  },
+  /* etiquetas-resueltas (11-dic, Chispi: "si ya se resolvió, no ponerlo, la jefa se puede equivocar"):
+     - "Pago por revisar" se quita cuando TODOS los pedidos con nota REVISAR de esa clienta ya se resolvieron:
+       guía comprada, pedido enviado/entregado/cancelado, o ya empacado (si la nota era del pago del jean; la del pago del ENVÍO solo se quita con la guía).
+     - "Derivada a la asesora" se quita si DESPUÉS del último mensaje del bot que nombra a la asesora la clienta compró (pedido pagado más nuevo) o se le compró la guía.
+     Si algo falla al consultar, las etiquetas se quedan como venían (nunca se esconde nada por error). */
+  async quitarEtiquetasResueltas(chats){
+    try{
+      const FIN = ['enviado','entregado','cancelado','reemplazado','devuelto'];
+      const conPR = chats.filter(c=>c.por_revisar).map(c=>c.telefono);
+      const conCA = chats.filter(c=>c.con_asesora && !c.pidio_cita).map(c=>c.telefono);
+      const tels = [...new Set([...conPR, ...conCA])]; if(!tels.length) return chats;
+      const trozos = []; for(let i=0;i<tels.length;i+=50) trozos.push(tels.slice(i,i+50));
+      const peds = [], ases = {};
+      const hace20 = new Date(Date.now()-20*864e5).toISOString();
+      for(const tr of trozos){
+        const p = await sb.from('nf_pedidos').select('cliente_telefono,notas,estado,skydropx_compra,skydropx_comprada_at,empacado,created_at').in('cliente_telefono', tr).gte('created_at', hace20).limit(2000);
+        if(p.error) throw p.error; peds.push(...(p.data||[]));
+        const trCA = tr.filter(x=>conCA.includes(x));
+        if(trCA.length){
+          const m = await sb.from('nf_conversaciones').select('telefono,created_at').in('telefono', trCA).eq('rol','assistant').ilike('contenido','%asesora%').gte('created_at', hace20).order('created_at',{ascending:false}).limit(3000);
+          if(m.error) throw m.error; (m.data||[]).forEach(x=>{ if(!ases[x.telefono] || x.created_at > ases[x.telefono]) ases[x.telefono] = x.created_at; });
+        }
+      }
+      const resuelto = p => p.skydropx_compra==='ok' || FIN.includes(p.estado) || (p.empacado && !/^REVISAR:\s*pago de env/i.test(p.notas||''));
+      return chats.map(c=>{
+        let x = c;
+        if(c.por_revisar){ const r = peds.filter(p=>p.cliente_telefono===c.telefono && /^REVISAR/i.test(p.notas||'')); if(r.length && r.every(resuelto)) x = {...x, por_revisar:false}; }
+        if(c.con_asesora && !c.pidio_cita && ases[c.telefono]){ const compro = peds.some(p=>p.cliente_telefono===c.telefono && ['pidiendo_datos_envio','listo_para_enviar','enviado','entregado'].includes(p.estado) && (p.created_at > ases[c.telefono] || (p.skydropx_comprada_at && new Date(p.skydropx_comprada_at) > new Date(ases[c.telefono])))); if(compro) x = {...x, con_asesora:false}; }
+        return x;
+      });
+    }catch(e){ console.warn('etiquetas-resueltas: se dejan como venían', e); return chats; }
   },
   /* historial-completo-chats (23-nov): nf_chats_resumen trae maximo 400 chats; aqui se completan TODAS las clientas desde nf_conversaciones */
   async chatsHistoricos(alAvanzar){ /* historial-por-partes (3-dic): antes bajaba los ~38.000 mensajes en 39 pedidos a la vez y el navegador se quedaba sin recursos; ahora de a 4, con reintentos, y recuerda lo ya bajado */
