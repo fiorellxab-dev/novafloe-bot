@@ -2610,7 +2610,10 @@ function CuentasView(){
   const totalPagado = d.pagos.reduce((s,p)=>s+Number(p.usd||0),0);
   const fijos = d.fijos.map(x=>({...x, usd: dias.filter(f=>f>=x.desde).length * Number(x.usd_mes)/30}));
   const claude = dias.reduce((s,f)=>s+porDia[f].claude,0), resp = dias.reduce((s,f)=>s+porDia[f].resp,0);
-  const totalUsd = claude + fijos.reduce((s,x)=>s+x.usd,0);
+  /* meta-recargas (14-dic): el saldo de Meta se paga con recargas de $10 + 4% en 360dialog; se cuentan el día que se pagan */
+  const recargasMeta = d.pagos.filter(p=>/recarga.*meta/i.test(p.concepto||'') && p.fecha>=d.desde && p.fecha<=d.hoy);
+  const meta = recargasMeta.reduce((s,p)=>s+Number(p.usd||0),0);
+  const totalUsd = claude + fijos.reduce((s,x)=>s+x.usd,0) + meta;
   const ventas = dias.reduce((s,f)=>s+porDia[f].ventas,0), nPed = dias.reduce((s,f)=>s+porDia[f].pedidos,0), nJeans = dias.reduce((s,f)=>s+(porDia[f].jeans||0),0);
   const totalCop = totalUsd * (d.tasa||0);
   const pct = ventas>0 && d.tasa ? totalCop/ventas*100 : null;
@@ -2628,7 +2631,7 @@ function CuentasView(){
         <div className="cu-tit">¿En qué se va?</div>
         <div className="cu-fila"><span>🤖 Claude (escribe las respuestas) · {resp.toLocaleString('es-CO')} respuestas</span><b>{hayEstimado?'≈ ':''}{usd(claude)}</b></div>
         {fijos.map(x=><div key={x.id} className="cu-fila"><span>{x.id==='servidor'?'🖥️':'💬'} {x.concepto} <small>({usd(x.usd_mes)} al mes, repartido por día)</small></span><b>{usd(x.usd)}</b></div>)}
-        <div className="cu-fila"><span>📨 Mensajes de Meta <small>(contestar es gratis; solo cobra si el bot escribe primero)</small></span><b>≈ US$0</b></div>
+        <div className="cu-fila"><span>📨 Mensajes de Meta <small>({recargasMeta.length===1?'1 recarga':recargasMeta.length+' recargas'} de saldo en este período; se cuentan el día que se pagan)</small></span><b>{usd(meta)}</b></div>
         <div className="cu-fila total"><span>Total</span><b>{usd(totalUsd)}</b></div>
         {d.tasa>0 && <div className="cu-nota">Dólar a {cop(d.tasa)} (se actualiza solo cada día).</div>}
         {hayEstimado && <div className="cu-nota">≈ Antes del 24 de noviembre el bot no anotaba lo que gastaba en Claude: esos días se calculan con lo que cuesta cada respuesta hoy ({usd(costoResp*100)} cada 100 respuestas). Desde el 24 es el gasto real.</div>}
