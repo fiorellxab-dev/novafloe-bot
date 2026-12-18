@@ -594,6 +594,16 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .cu-tr{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.2fr;gap:8px;padding:7px 0;border-top:1px solid #F4ECF4;}
 .cu-th{font-weight:800;color:#6B5B73;border-top:none;}
 .cu-tr span:not(:first-child){text-align:right;}
+/* clientas-panel (18-dic) */
+.cl-click{cursor:pointer;}
+.cl-click:hover{background:#FBF6FB;}
+.cl-pos{display:inline-block;min-width:24px;color:#B07AA8;}
+.cl-mas{margin-top:8px;border:1.5px solid #E5D5E6;background:#fff;border-radius:999px;padding:7px 16px;font-family:var(--body);font-size:14px;font-weight:700;color:#4A3A50;cursor:pointer;}
+.cl-bar{display:grid;grid-template-columns:minmax(90px,130px) 1fr auto;gap:10px;align-items:center;padding:6px 0;font-size:15px;color:#2B1F30;}
+.cl-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cl-bar b{white-space:nowrap;font-size:14px;}
+.cl-bar-fondo{background:#F4ECF4;border-radius:999px;height:12px;overflow:hidden;}
+.cl-bar-fondo i{display:block;height:100%;background:#FBA6DA;border-radius:999px;}
 /* avisos-ordenados (24-nov) */
 .avisos-pag{padding:14px 1.25rem 40px;max-width:860px;}
 .avisos-pag .avisos-box{background:none;border:none;padding:0;}
@@ -2569,6 +2579,9 @@ function CitaCard({c, onMarcar}){
     </div>
   );
 }
+/* envios-ganancia + clientas-panel (18-dic): leer todas las filas de a 1000 (Supabase corta en 1000) con 3 reintentos, y día en hora de Colombia */
+async function leerTodo(mk){ let out = []; for(let o=0;o<50000;o+=1000){ let r = null; for(let t=0;t<3;t++){ r = await mk().range(o,o+999); if(!r.error) break; await new Promise(z=>setTimeout(z,800*(t+1))); } if(r.error) throw r.error; out = out.concat(r.data||[]); if(!r.data || r.data.length<1000) break; } return {data:out}; }
+const diaCol = ts => new Date(new Date(ts).getTime()-5*3600e3).toISOString().slice(0,10);
 /* cuentas-bot (24-nov): cuánto cuesta el bot y cuánto vende. Claude = gasto real por día (lo sube gastos_bot.js desde el servidor
    cada 10 min, desde el 24-nov). Fijos (360dialog, servidor) se reparten por día. Ventas = pedidos pagados del bot (nf_pedidos). */
 function CuentasView(){
@@ -2582,15 +2595,17 @@ function CuentasView(){
   useEffect(()=>{ let vivo = true; (async()=>{
     const hoy = hoyCol();
     const desde0 = rango==='hoy' ? hoy : rango==='7' ? sumarDias(hoy,-6) : rango==='mes' ? hoy.slice(0,8)+'01' : INICIO; const desde = desde0 < INICIO ? INICIO : desde0;
-    const [ga, fi, pa, cf, ve, re] = await Promise.all([
+    const [ga, fi, pa, cf, ve, re, en] = await Promise.all([
       sb.from('nf_bot_gastos_dia').select('*').order('fecha',{ascending:false}).limit(1000),
       sb.from('nf_bot_gastos_fijos').select('*').eq('activo',true),
       sb.from('nf_bot_pagos').select('*').order('fecha',{ascending:false}).limit(200),
       sb.from('nf_bot_config').select('*').eq('clave','tasa_cop'),
       sb.from('nf_bot_ventas_dia').select('*').gte('fecha',desde).lte('fecha',hoy).limit(1000),
       sb.from('nf_bot_respuestas_dia').select('*').gte('fecha',desde).lte('fecha',hoy).limit(1000),
+      /* envios-ganancia (18-dic): envíos cobrados a la clienta y con guía comprada (costo real anotado desde el 23-nov). Si falla, las cuentas cargan igual */
+      leerTodo(()=>sb.from('nf_pedidos').select('id,grupo_id,envio_valor,envio_costo_real,created_at').eq('estado','listo_para_enviar').not('envio_costo_real','is',null).gt('envio_valor',0).gte('created_at',desde+'T05:00:00Z').order('created_at',{ascending:true}).order('id',{ascending:true})).catch(()=>({data:null})),
     ]);
-    if(vivo) setD({desde, hoy, gastos:ga.data||[], fijos:fi.data||[], pagos:pa.data||[], tasa:Number((cf.data&&cf.data[0]&&cf.data[0].valor)||0), ventas:ve.data||[], resps:re.data||[]});
+    if(vivo) setD({desde, hoy, gastos:ga.data||[], fijos:fi.data||[], pagos:pa.data||[], tasa:Number((cf.data&&cf.data[0]&&cf.data[0].valor)||0), ventas:ve.data||[], resps:re.data||[], envios:en.data});
   })().catch(()=>{}); return ()=>{ vivo = false; }; },[rango]);
   const usd = n=>'US$'+Number(n||0).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const cop = n=>'$'+Math.round(Number(n||0)).toLocaleString('es-CO');
@@ -2617,6 +2632,10 @@ function CuentasView(){
   const ventas = dias.reduce((s,f)=>s+porDia[f].ventas,0), nPed = dias.reduce((s,f)=>s+porDia[f].pedidos,0), nJeans = dias.reduce((s,f)=>s+(porDia[f].jeans||0),0);
   const totalCop = totalUsd * (d.tasa||0);
   const pct = ventas>0 && d.tasa ? totalCop/ventas*100 : null;
+  /* envios-ganancia: un envío por pedido (los jeans del mismo pedido comparten guía y cobro) */
+  const envU = {}; (d.envios||[]).forEach(p=>{ const k = p.grupo_id||p.id; if(!envU[k]) envU[k] = p; });
+  const envL = Object.values(envU).filter(p=>{ const f = diaCol(p.created_at); return f>=d.desde && f<=d.hoy; });
+  const envCobrado = envL.reduce((s,p)=>s+Number(p.envio_valor||0),0), envPagado = envL.reduce((s,p)=>s+Number(p.envio_costo_real||0),0), envGan = envCobrado - envPagado;
   return (
     <div className="cuentas">
       <div className="cu-rangos">
@@ -2626,6 +2645,7 @@ function CuentasView(){
         <div className="cu-card"><div className="cu-lbl">Costó el bot</div><div className="cu-num">{usd(totalUsd)}</div>{d.tasa>0 && <div className="cu-sub">≈ {cop(totalCop)} pesos</div>}</div>
         <div className="cu-card"><div className="cu-lbl">Vendió por el bot</div><div className="cu-num">{cop(ventas)}</div><div className="cu-sub">{nPed.toLocaleString('es-CO')} {nPed===1?'pedido pagado':'pedidos pagados'} · {nJeans.toLocaleString('es-CO')} jeans{rango==='todo'?' (desde el 18 de oct)':''}</div></div>
         <div className="cu-card verde"><div className="cu-lbl">El bot se lleva</div><div className="cu-num">{pct===null ? '—' : pct.toLocaleString('es-CO',{maximumFractionDigits:1})+'%'}</div><div className="cu-sub">de lo que vende</div></div>
+        {d.envios && <div className="cu-card verde"><div className="cu-lbl">Se ganó en envíos</div><div className="cu-num">{cop(envGan)}</div><div className="cu-sub">{envL.length.toLocaleString('es-CO')} {envL.length===1?'envío':'envíos'} con guía{envL.length ? ' · '+cop(envGan/envL.length)+' cada uno' : ''}</div></div>}{/* envios-ganancia */}
       </div>
       <div className="cu-box">
         <div className="cu-tit">¿En qué se va?</div>
@@ -2637,6 +2657,13 @@ function CuentasView(){
         {hayEstimado && <div className="cu-nota">≈ Antes del 24 de noviembre el bot no anotaba lo que gastaba en Claude: esos días se calculan con lo que cuesta cada respuesta hoy ({usd(costoResp*100)} cada 100 respuestas). Desde el 24 es el gasto real.</div>}
         <div className="cu-nota">360dialog empezó el 22 de noviembre (antes el bot no pagaba WhatsApp) y el servidor el 24. Aquí se cuenta lo que se ha usado; lo que ya se pagó por adelantado sale abajo en "Pagos hechos".</div>
       </div>
+      {d.envios && <div className="cu-box">{/* envios-ganancia (18-dic) */}
+        <div className="cu-tit">🚚 Ganancia en envíos</div>
+        <div className="cu-fila"><span>Se les cobró a las clientas <small>({envL.length.toLocaleString('es-CO')} {envL.length===1?'envío':'envíos'})</small></span><b>{cop(envCobrado)}</b></div>
+        <div className="cu-fila"><span>Se pagó en guías</span><b>− {cop(envPagado)}</b></div>
+        <div className="cu-fila total"><span>Quedó de ganancia</span><b>{cop(envGan)}</b></div>
+        <div className="cu-nota">Cuenta los envíos nacionales que se cobraron y tienen guía comprada (desde el 23 de noviembre, cuando se empezó a anotar lo que cuesta cada guía). No cuenta Montería ni los que fueron contra entrega. Esta plata va aparte de lo que se vende en jeans.</div>
+      </div>}
       <div className="cu-box">
         <div className="cu-tit">Día por día</div>
         <div className="cu-tabla">
@@ -2651,6 +2678,108 @@ function CuentasView(){
         {d.pagos.length>0 && <div className="cu-fila total"><span>Total pagado en facturas</span><b>{usd(totalPagado)}{d.tasa>0 && <small style={{fontWeight:400}}> ≈ {cop(totalPagado*d.tasa)}</small>}</b></div>}
         <div className="cu-nota">Claude se paga aparte en la cuenta de Anthropic (recarga automática); si me mandas esas facturas, las agrego aquí.</div>
       </div>
+    </div>
+  );
+}
+/* clientas-panel (18-dic, Chispi): las que más compran, las que vuelven, compras más grandes, ciudades y cuándo se vende más.
+   Sale de nf_pedidos pagados (listo_para_enviar / pidiendo_datos_envio = lo mismo que "Vendió por el bot"). Una "compra" = la misma
+   clienta el mismo día (aunque haya hecho 2 pedidos ese día). Solo lee; no cambia nada. */
+function ClientasView(){
+  const INICIO = '2026-10-18';
+  const [rango, setRango] = useState('todo');
+  const [filas, setFilas] = useState(null);
+  const [err, setErr] = useState(false);
+  const [verMas, setVerMas] = useState(false);
+  useEffect(()=>{ let vivo = true;
+    leerTodo(()=>sb.from('nf_pedidos').select('id,cliente_telefono,telefono_real,cliente_nombre,envio_nombre,envio_ciudad,cantidad,precio_total,created_at').in('estado',['listo_para_enviar','pidiendo_datos_envio']).order('created_at',{ascending:true}).order('id',{ascending:true}))
+      .then(r=>{ if(vivo) setFilas(r.data); }).catch(()=>{ if(vivo) setErr(true); });
+    return ()=>{ vivo = false; }; },[]);
+  if(err) return <div style={{padding:'2rem 1.25rem',color:'#6B5B73'}}>No se pudieron cargar las clientas. Revisa el internet y vuelve a abrir esta pestaña.</div>;
+  if(!filas) return <div style={{padding:'2rem 1.25rem',color:'#6B5B73'}}>Cargando clientas…</div>;
+  const cop = n=>'$'+Math.round(Number(n||0)).toLocaleString('es-CO');
+  const num = n=>Number(n||0).toLocaleString('es-CO');
+  const sumarDias = (f,n)=>{ const x = new Date(f+'T12:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+  const fechaBonita = f=>new Date(f+'T12:00:00Z').toLocaleDateString('es-CO',{day:'numeric',month:'short',timeZone:'UTC'});
+  const hoy = diaCol(Date.now());
+  const desde0 = rango==='hoy' ? hoy : rango==='7' ? sumarDias(hoy,-6) : rango==='mes' ? hoy.slice(0,8)+'01' : INICIO; const desde = desde0 < INICIO ? INICIO : desde0;
+  const bonito = s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|\s)\S/g, m=>m.toUpperCase()).replace(/ (De|Del|La|Las|Los|Y) /g, m=>m.toLowerCase());
+  const sinTilde = s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const telDe = p=>numeroReal({telefono:p.cliente_telefono, telefono_real:p.telefono_real}) || String(p.cliente_telefono||'').replace(/@.*$/,'');
+  /* por clienta (todo el historial) y por compra (clienta + día) */
+  const cl = {}, compras = {}, ciudades = {}, semana = [0,0,0,0,0,0,0], horas = {};
+  filas.forEach(p=>{
+    const t = telDe(p); if(!t) return;
+    const f = diaCol(p.created_at), jeans = Number(p.cantidad||1), plata = Number(p.precio_total||0);
+    const c = cl[t] || (cl[t] = {tel:t, chat:p.cliente_telefono, nombre:'', ciudad:'', dias:new Set(), primera:f, ultima:f, jeans:0, total:0});
+    const n = bonito(p.envio_nombre||p.cliente_nombre); if(n.length>1) c.nombre = n;
+    const ci = bonito(String(p.envio_ciudad||'').split(',')[0]); if(ci) c.ciudad = ci;
+    if(p.cliente_telefono) c.chat = p.cliente_telefono;
+    c.dias.add(f); c.ultima = f; c.jeans += jeans; c.total += plata;
+    const k = t+'|'+f; const co = compras[k] || (compras[k] = {tel:t, dia:f, jeans:0, total:0}); co.jeans += jeans; co.total += plata;
+    if(f>=desde && f<=hoy){
+      if(ci){ const kc = sinTilde(ci); const cc = (ciudades[kc] = ciudades[kc] || {nombre:ci, jeans:0}); cc.jeans += jeans; if(/[^\x00-\x7f]/.test(ci)) cc.nombre = ci; }
+      semana[(new Date(f+'T12:00:00Z').getUTCDay()+6)%7] += jeans;
+      const h = new Date(new Date(p.created_at).getTime()-5*3600e3).getUTCHours(); horas[h] = (horas[h]||0) + jeans;
+    }
+  });
+  const nombreDe = x=>x.nombre || telBonito(numeroReal({telefono:x.tel})) || 'Sin nombre';
+  const enRango = Object.values(compras).filter(co=>co.dia>=desde && co.dia<=hoy);
+  const porCl = {}; enRango.forEach(co=>{ const x = porCl[co.tel] || (porCl[co.tel] = {...cl[co.tel], jeansR:0, totalR:0, veces:0}); x.jeansR += co.jeans; x.totalR += co.total; x.veces++; });
+  const top = Object.values(porCl).sort((a,b)=>b.totalR-a.totalR || b.jeansR-a.jeansR);
+  const ventas = enRango.reduce((s,co)=>s+co.total,0), jeansT = enRango.reduce((s,co)=>s+co.jeans,0);
+  const volvieron = top.filter(x=>x.primera < desde || x.veces>=2).length;
+  const grandes = [...enRango].sort((a,b)=>b.jeans-a.jeans || b.total-a.total).slice(0,5);
+  const mayor = enRango.filter(co=>co.jeans>=6);
+  const fieles = Object.values(cl).filter(x=>x.dias.size>=2).sort((a,b)=>b.dias.size-a.dias.size || b.total-a.total);
+  const nClTodas = Object.keys(cl).length;
+  const ciuL = Object.values(ciudades).sort((a,b)=>b.jeans-a.jeans).slice(0,8), ciuMax = ciuL.length ? ciuL[0].jeans : 1;
+  const DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'], semMax = Math.max(1,...semana);
+  const hora12 = h=>h===12 ? '12 del mediodía' : (h%12||12)+(h<12?' de la mañana':h<19?' de la tarde':' de la noche');
+  const horasTop = Object.entries(horas).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([h])=>hora12(Number(h)));
+  const fila = (x, der, sub, i)=>(
+    <div key={x.tel+(i||'')} className="cu-fila cl-click" onClick={()=>x.chat && abrirChatDe(x.chat, x.nombre)}>
+      <span>{i!=null && <b className="cl-pos">{i+1}</b>}{nombreDe(x)} <small>{sub}</small></span><b>{der}</b>
+    </div>);
+  const verN = verMas ? 30 : 10;
+  return (
+    <div className="cuentas">
+      <div className="cu-rangos">
+        {[['todo','Desde el inicio'],['mes','Este mes'],['7','Últimos 7 días'],['hoy','Hoy']].map(([k,t])=><button key={k} className={'cu-rango'+(rango===k?' on':'')} onClick={()=>{ setRango(k); setVerMas(false); }}>{t}</button>)}
+      </div>
+      {enRango.length===0 ? <div className="cu-box"><div className="cu-nota" style={{fontSize:15}}>Todavía no hay compras pagadas en este período.</div></div> : <>
+      <div className="cu-cards">
+        <div className="cu-card"><div className="cu-lbl">Clientas que compraron</div><div className="cu-num">{num(top.length)}</div><div className="cu-sub">{num(volvieron)} {volvieron===1?'ya había':'ya habían'} comprado antes</div></div>
+        <div className="cu-card"><div className="cu-lbl">Cada compra, en promedio</div><div className="cu-num">{cop(ventas/enRango.length)}</div><div className="cu-sub">{(jeansT/enRango.length).toLocaleString('es-CO',{maximumFractionDigits:1})} jeans por compra</div></div>
+        <div className="cu-card verde"><div className="cu-lbl">La compra más grande</div><div className="cu-num">{num(grandes[0].jeans)} jeans</div><div className="cu-sub">{nombreDe(cl[grandes[0].tel])} · {cop(grandes[0].total)} · {fechaBonita(grandes[0].dia)}</div></div>
+      </div>
+      <div className="cu-box">
+        <div className="cu-tit">⭐ Las que más compran</div>
+        {top.slice(0,verN).map((x,i)=>fila(x, cop(x.totalR), [x.ciudad, x.veces===1?'1 compra':x.veces+' compras', num(x.jeansR)+' jeans'].filter(Boolean).join(' · '), i))}
+        {top.length>10 && <button className="cl-mas" onClick={()=>setVerMas(v=>!v)}>{verMas?'Ver menos':'Ver más (hasta 30)'}</button>}
+        <div className="cu-nota">Toca una clienta para abrir su chat.</div>
+      </div>
+      <div className="cu-box">
+        <div className="cu-tit">📦 Las compras más grandes</div>
+        {grandes.map((co,i)=>fila(cl[co.tel], cop(co.total), [num(co.jeans)+' jeans', fechaBonita(co.dia), cl[co.tel].ciudad].filter(Boolean).join(' · '), i))}
+        <div className="cu-nota">Por mayor (6 jeans o más): {mayor.length===1?'1 compra':num(mayor.length)+' compras'} · {num(mayor.reduce((s,co)=>s+co.jeans,0))} jeans.</div>
+      </div>
+      </>}
+      <div className="cu-box">
+        <div className="cu-tit">🔁 Las que siempre vuelven <small style={{fontWeight:600,color:'#8A7B90'}}>(desde el inicio)</small></div>
+        <div className="cu-nota" style={{marginTop:0,marginBottom:4}}>{num(fieles.length)} de {num(nClTodas)} clientas han comprado en más de un día distinto ({nClTodas ? Math.round(fieles.length/nClTodas*100) : 0}%).</div>
+        {fieles.slice(0,10).map((x,i)=>fila(x, cop(x.total), [x.ciudad, 'compró '+x.dias.size+' veces', 'última: '+fechaBonita(x.ultima)].filter(Boolean).join(' · '), i))}
+      </div>
+      {enRango.length>0 && <>
+      <div className="cu-box">
+        <div className="cu-tit">📍 Ciudades que más compran</div>
+        {ciuL.map(c=><div key={c.nombre} className="cl-bar"><span>{c.nombre}</span><div className="cl-bar-fondo"><i style={{width:Math.max(3,c.jeans/ciuMax*100)+'%'}}/></div><b>{num(c.jeans)} jeans</b></div>)}
+      </div>
+      <div className="cu-box">
+        <div className="cu-tit">🕗 Cuándo se vende más</div>
+        {DIAS.map((n,i)=><div key={n} className="cl-bar"><span>{n}</span><div className="cl-bar-fondo"><i style={{width:Math.max(semana[i]?3:0,semana[i]/semMax*100)+'%'}}/></div><b>{num(semana[i])} jeans</b></div>)}
+        {horasTop.length>0 && <div className="cu-nota" style={{fontSize:15,color:'#4A3A50'}}>Las horas en que más piden: <b>{horasTop.join(', ')}</b>.</div>}
+      </div>
+      </>}
     </div>
   );
 }
@@ -3160,6 +3289,7 @@ function App(){
         {(hayCitas || view==='citas') && <button className={`tab ${view==='citas'?'on':''}`} onClick={()=>setView('citas')}>Citas{citasPend>0 && <span className="tab-n">{citasPend}</span>}</button>}{/* sin-citas */}
         {/* sin-etiquetas (3-dic, Chispi): nunca se usaba; la página /etiquetas/ sigue existiendo */}
         <button className={`tab ${view==='cuentas'?'on':''}`} onClick={()=>setView('cuentas')}>Cuentas del bot</button>{/* cuentas-bot */}
+        <button className={`tab ${view==='clientas'?'on':''}`} onClick={()=>setView('clientas')}>Clientas</button>{/* clientas-panel */}
         <button className={`tab ${view==='ajustes'?'on':''}`} onClick={()=>setView('ajustes')}>Ajustes</button>{/* ajustes-jefa */}
         {/* sin-tab-historial (25-nov): se quitó la pestaña; el historial de un producto se abre desde su tarjeta */}
       </div>
@@ -3169,7 +3299,7 @@ function App(){
           {invPend && <div className="aviso-card" style={{borderLeftColor:'#5B7FD6'}}><div className="aviso-top"><span className="aviso-nombre">📦 Revisar inventario</span></div><div className="aviso-motivo">{alertaEnt.alerta_inventario}</div><div className="aviso-btns"><button className="aviso-btn" onClick={()=>guardarQuitadas({...quitadas, inv:alertaEnt.alerta_inventario})}>✓ Listo</button></div></div>}
           {avisosTexto && <AvisosClientas texto={avisosTexto} completo quitados={quitadas.avisos||[]} onQuitar={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})} onQuitarTodos={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})}/>}
           {nAvisos===0 && <div className="avisos-vacio">✅ No hay avisos pendientes.<br/><span>Aquí salen las clientas que necesitan a una persona (reclamos, pagos, piden asesora), los pagos por confirmar o verificar, los pedidos con aviso y lo que haya que revisar del inventario.</span></div>}
-        </div> : view==='chats' ? <ChatsView onPend={setChatsPend}/> : view==='citas' ? <CitasView/> : view==='historial' ? <HistorialView productos={prods} filtro={histProd} setFiltro={setHistProd}/> : view==='cuentas' ? <CuentasView/> : view==='ajustes' ? <AjustesView prods={prods} onTallas={()=>setTallasVer(v=>v+1)}/> : <>
+        </div> : view==='chats' ? <ChatsView onPend={setChatsPend}/> : view==='citas' ? <CitasView/> : view==='historial' ? <HistorialView productos={prods} filtro={histProd} setFiltro={setHistProd}/> : view==='cuentas' ? <CuentasView/> : view==='clientas' ? <ClientasView/> : view==='ajustes' ? <AjustesView prods={prods} onTallas={()=>setTallasVer(v=>v+1)}/> : <>
 
       {/* STATS */}
       <div className="stats-bar">
