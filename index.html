@@ -1833,10 +1833,10 @@ function PedidosView({productos}){
   }
   /* cobro-envio-app (11-nov, pedido de la usuaria y la jefa): el envio se cobra DESPUES de empacar y revisar todo.
      La jefa toca "Cobrar envíos": se cotiza en Skydropx (gratis), se cobra el valor real + ENVIO_MARGEN redondeado al mil (antes: siguiente multiplo de $2.000)
-     (8.713 → 10.000; 10.000 → 12.000), los envios de mas de $15.000 reales salen en rojo y SIN marcar. Al confirmar: se guarda
+     (8.713 → 10.000; 10.000 → 12.000), los envios de mas de COBRO_CARO reales salen en rojo y SIN marcar. Al confirmar: se guarda
      envio_valor en el pedido (el bot ya sabe recibir el comprobante del envio y marcarlo pagado) y el mensaje sale por nf_salientes
      (texto normal si la clienta escribio en las ultimas 24 h; si no, plantilla de Meta 'nf_cobro_envio'). */
-  const COBRO_CARO = 15000;
+  const COBRO_CARO = 22000; /* tope-22000 (19-dic, Chispi): con 15.000 se frenaban Medellín, Carepa, Montelíbano (19-20 mil) y esas clientas se quedaban sin guía ni aviso */
   /* envio-por-jean (3-dic, Chispi): de 2 a 5 jeans el envío sube $2.000 por cada jean de más (6 o más = mayoreo, va aparte) */
   const ENVIO_EXTRA_JEAN = 2000; const extraJeans = u => { u = Number(u)||1; return (u>=2 && u<6) ? (u-1)*ENVIO_EXTRA_JEAN : 0; };
   const uniR = r => pedidos.filter(x=>(r.ids||[]).includes(x.id)).reduce((t,x)=>t+(Number(x.cantidad)||1),0) || 1;
