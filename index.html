@@ -688,6 +688,29 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .tv-venta .tvv-btns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
 .tv-recibo{max-width:380px !important;text-align:left !important;}
 .tv-recibo pre{white-space:pre-wrap;font-family:var(--body);font-size:14px;background:var(--mist);border-radius:12px;padding:12px;margin:10px 0;line-height:1.45;}
+/* cuadre-tienda (19-dic) */
+.cq-bg{position:fixed;inset:0;background:rgba(26,17,24,.5);z-index:210;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px;}
+.cq{background:var(--mist);border-radius:18px;width:100%;max-width:860px;margin:auto 0;}
+.cq-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:white;border-radius:18px 18px 0 0;border-bottom:1px solid var(--border);position:sticky;top:-16px;z-index:2;}
+.cq-head h3{margin:0;font-size:18px;}
+.cq-body{padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px;}
+.cq-sumas{grid-template-columns:repeat(2,1fr);}
+@media(min-width:700px){ .cq-sumas{grid-template-columns:repeat(4,1fr);} }
+.tv-aviso.ok{background:var(--green-l);color:var(--green);}
+.cq-sec{background:white;border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;}
+.cq-sec h4{margin:0;font-size:16px;}
+.cq-sec p{margin:0;font-size:13px;color:var(--night-3);}
+.cq-cap{display:flex;gap:10px;align-items:flex-start;background:var(--mist);border-radius:12px;padding:8px;}
+.cq-cap img,.cq-sinfoto{width:64px;height:110px;object-fit:cover;border-radius:8px;background:var(--blush-l);flex:none;display:block;}
+.cq-cap-t{font-size:13px;line-height:1.45;flex:1;min-width:0;word-break:break-word;}
+.cq-cap-t b{font-size:16px;}
+.cq-tag{display:inline-block;margin-left:6px;font-size:11px;background:var(--amber-l);color:var(--amber);border-radius:6px;padding:1px 6px;font-weight:600;}
+.cq-rojo{color:var(--red);font-weight:600;}
+.cq-nota{color:var(--amber);}
+.cq-quitar{margin-top:4px;border:none;background:none;color:var(--night-3);text-decoration:underline;font-size:12px;cursor:pointer;padding:0;font-family:var(--body);}
+.cq-venta{font-size:13px;line-height:1.45;background:var(--blush-l);border-radius:12px;padding:8px 10px;}
+.cq-par{display:grid;gap:6px;}
+@media(min-width:700px){ .cq-par{grid-template-columns:1fr 1.4fr;align-items:start;} }
 </style>
 </head>
 <body>
@@ -3243,6 +3266,114 @@ function abrirRecibo(v){
   const url = 'https://wa.me/'+(d.length===10?'57'+d:'')+'?text='+encodeURIComponent(reciboTexto(v));
   window.open(url, '_blank');
 }
+/* ── CAPTURAS Y CUADRE (cuadre-tienda, 19-dic, Chispi) ──
+   Se suben todas las capturas de transferencias del día; la función capturas-tienda (Supabase) las lee con Claude
+   (monto, hora, referencia, a quién) y aquí se cuadran con las ventas por transferencia por el mismo valor. */
+const CAP_URL = SUPA_URL + '/functions/v1/capturas-tienda';
+async function capApi(cuerpo){
+  const r = await fetch(CAP_URL, {method:'POST', headers:{'content-type':'application/json','x-tienda':'nf-tienda-9d41c7e2'}, body:JSON.stringify(cuerpo)});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || ('error '+r.status));
+  return j;
+}
+async function prepararImagen(file){
+  const buf = await file.arrayBuffer();
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  const hash = [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok,mal)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = mal; i.src = url; });
+    const max = 1600, esc = Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth*esc); c.height = Math.round(img.naturalHeight*esc);
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,c.width,c.height); cx.drawImage(img,0,0,c.width,c.height);
+    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    return {hash, b64};
+  } finally { URL.revokeObjectURL(url); }
+}
+function cuadrar(ventas, capturas, otros, diaStr){
+  const vt = ventas.filter(v=>!v.anulada && Number(v.transferencia)>0).map(v=>({...v, _m:Math.round(Number(v.transferencia))}));
+  const refOtroDia = {}; (otros||[]).forEach(o=>{ if(o.referencia) refOtroDia[o.referencia] = o.dia; });
+  const vistas = {}; const repetidas = [], noSirven = [], validas = [], viejas = [];
+  capturas.forEach(c=>{
+    if(c.es_comprobante===false || !(Number(c.monto)>0)){ noSirven.push(c); return; }
+    if(c.referencia && refOtroDia[c.referencia]){ repetidas.push({...c, _por:'ya se usó el '+refOtroDia[c.referencia]}); return; }
+    if(c.referencia && vistas[c.referencia]){ repetidas.push({...c, _por:'misma referencia que otra captura de hoy'}); return; }
+    if(c.referencia) vistas[c.referencia] = true;
+    if(c.fecha && c.fecha!==diaStr){ viejas.push(c); return; }
+    validas.push({...c, _m:Math.round(Number(c.monto))});
+  });
+  const porMonto = {}; validas.forEach(c=>{ (porMonto[c._m] = porMonto[c._m] || []).push(c); });
+  Object.values(porMonto).forEach(l=>l.sort((a,b)=>String(a.hora||a.created_at).localeCompare(String(b.hora||b.created_at))));
+  const pares = [], ventasSin = [];
+  [...vt].sort((a,b)=>a.created_at.localeCompare(b.created_at)).forEach(v=>{ const l = porMonto[v._m]; if(l && l.length) pares.push({v, c:l.shift()}); else ventasSin.push(v); });
+  const capsSin = Object.values(porMonto).flat();
+  return {vt, pares, ventasSin, capsSin, repetidas, noSirven, viejas};
+}
+function CuadreTienda({dia, ventas, onClose}){
+  const diaStr = diaCol(Date.now() + dia*864e5);
+  const [caps, setCaps] = useState(null);
+  const [otros, setOtros] = useState([]);
+  const [prog, setProg] = useState(null);
+  const [errLista, setErrLista] = useState('');
+  const inputRef = useRef(null);
+  async function listar(){ try{ const j = await capApi({accion:'listar', dia:diaStr}); setCaps(j.capturas||[]); setOtros(j.otros||[]); setErrLista(''); }catch(e){ setErrLista(e.message); setCaps(c=>c||[]); } }
+  useEffect(()=>{ listar(); },[diaStr]);
+  async function subir(files){
+    files = [...(files||[])].filter(f=>/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name)); if(!files.length) return;
+    let hechas = 0, fallas = [], yaEstaban = 0; setProg({hechas:0, total:files.length});
+    const cola = [...files];
+    const trabajar = async ()=>{ while(cola.length){ const f = cola.shift();
+      try{ const {hash,b64} = await prepararImagen(f); const j = await capApi({accion:'leer', dia:diaStr, hash, media_type:'image/jpeg', imagen:b64}); if(j.ya_estaba) yaEstaban++; }
+      catch(e){ fallas.push(f.name+': '+e.message); }
+      hechas++; setProg({hechas, total:files.length}); } };
+    await Promise.all([trabajar(), trabajar(), trabajar()]);
+    setProg(null); await listar();
+    if(fallas.length) toast('No se pudieron leer '+fallas.length+': '+fallas.slice(0,2).join(' · '));
+    else toast('✓ '+(files.length-yaEstaban)+' captura'+(files.length-yaEstaban===1?'':'s')+' leída'+(files.length-yaEstaban===1?'':'s')+(yaEstaban?' ('+yaEstaban+' ya estaban subidas)':''));
+  }
+  async function quitar(c){ if(!confirm('¿Quitar esta captura del cuadre? (por ejemplo, si se subió por error)')) return; try{ await capApi({accion:'quitar', id:c.id}); listar(); }catch(e){ toast('No se pudo quitar: '+e.message); } }
+  const r = caps ? cuadrar(ventas, caps, otros, diaStr) : null;
+  const sumV = r ? r.vt.reduce((s,v)=>s+v._m,0) : 0;
+  const sumP = r ? r.pares.reduce((s,p)=>s+p.v._m,0) : 0;
+  const hora = ts => new Date(ts).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'});
+  const Cap = ({c, extra}) => <div className="cq-cap">
+    {c.url ? <a href={c.url} target="_blank" rel="noopener"><img src={c.url} alt="captura"/></a> : <div className="cq-sinfoto"/>}
+    <div className="cq-cap-t">
+      <b>{c.monto ? fmt(c.monto) : 'Sin monto'}</b>{c.hora ? ' · '+c.hora : ''}{c.banco ? ' · '+c.banco : ''}
+      {c.fecha && c.fecha!==diaStr && <span className="cq-tag">fecha {c.fecha}</span>}
+      <div>{c.referencia ? 'Ref. '+c.referencia : 'Sin referencia'}{c.destinatario ? ' · Para: '+c.destinatario : ''}</div>
+      {c.ordenante && <div>De: {c.ordenante}</div>}
+      {extra && <div className="cq-rojo">{extra}</div>}
+      {c.datos && c.datos.nota && <div className="cq-nota">{c.datos.nota}</div>}
+      <button className="cq-quitar" onClick={()=>quitar(c)}>Quitar</button>
+    </div>
+  </div>;
+  const Venta = ({v}) => <div className="cq-venta"><b>{numVenta(v.numero)} · {v.cliente_nombre||'Sin nombre'}</b> · {hora(v.created_at)}<div>Transferencia {fmt(v.transferencia)}{v.pago==='mixto' ? ' (pagó también '+fmt(v.efectivo)+' en efectivo)' : ''}</div></div>;
+  return <div className="cq-bg"><div className="cq">
+    <div className="cq-head"><h3>Capturas y cuadre · {dia===0?'hoy':'ayer'}</h3><button className="close-btn" onClick={onClose}><Ico.X/></button></div>
+    <div className="cq-body">
+      <p className="tv-ayuda">Selecciona de una vez todas las fotos de transferencias del día (puedes subir más después; si una ya estaba, no se repite). Se cuadran con las ventas por transferencia que tengan el mismo valor.</p>
+      <input ref={inputRef} type="file" accept="image/*" multiple style={{display:'none'}} onChange={e=>{ const f = e.target.files; subir(f); e.target.value=''; }}/>
+      <button className="btn btn-primary tv-reg" disabled={!!prog} onClick={()=>inputRef.current && inputRef.current.click()}>{prog ? 'Leyendo '+prog.hechas+' de '+prog.total+'…' : '📷 Subir capturas'}</button>
+      {errLista && <div className="tv-aviso err">No se pudieron cargar las capturas: {errLista}</div>}
+      {!r ? <div className="tv-vacio">Cargando…</div> : <>
+        <div className="tv-sumas cq-sumas">
+          <div>Ventas por transferencia<b>{r.vt.length}</b></div><div>Capturas subidas<b>{caps.length}</b></div>
+          <div>Cuadran<b style={{color:'var(--green)'}}>{r.pares.length}</b></div><div>Por revisar<b style={{color:(r.ventasSin.length+r.capsSin.length+r.repetidas.length+r.noSirven.length+r.viejas.length)?'var(--red)':'var(--night)'}}>{r.ventasSin.length+r.capsSin.length+r.repetidas.length+r.noSirven.length+r.viejas.length}</b></div>
+        </div>
+        <div className={`tv-aviso ${sumP===sumV && r.vt.length>0 ? 'ok' : ''}`}>Transferencias que deberían haber llegado: <b>{fmt(sumV)||'$0'}</b> · con captura: <b>{fmt(sumP)||'$0'}</b>{sumV-sumP>0 ? ' · faltan '+fmt(sumV-sumP) : ''}</div>
+        {r.repetidas.length>0 && <div className="cq-sec"><h4>🚩 Captura repetida ({r.repetidas.length})</h4><p>La misma transferencia aparece dos veces. Puede ser que la subieron dos veces, o que una clienta mostró una captura ya usada.</p>{r.repetidas.map(c=><Cap key={c.id} c={c} extra={'Repetida: '+c._por}/>)}</div>}
+        {r.viejas.length>0 && <div className="cq-sec"><h4>🚩 Captura con fecha de otro día ({r.viejas.length})</h4><p>La transferencia no es de este día. Revisa que no sea una captura vieja; no se cuenta en el cuadre.</p>{r.viejas.map(c=><Cap key={c.id} c={c}/>)}</div>}
+        {r.ventasSin.length>0 && <div className="cq-sec"><h4>⚠️ Ventas por transferencia sin captura ({r.ventasSin.length})</h4><p>No hay ninguna captura con ese valor. Falta la foto o el pago no llegó.</p>{r.ventasSin.map(v=><Venta key={v.id} v={v}/>)}</div>}
+        {r.capsSin.length>0 && <div className="cq-sec"><h4>⚠️ Capturas sin venta ({r.capsSin.length})</h4><p>Ninguna venta por transferencia tiene ese valor. Puede que la venta no se registró o se registró en efectivo.</p>{r.capsSin.map(c=><Cap key={c.id} c={c}/>)}</div>}
+        {r.noSirven.length>0 && <div className="cq-sec"><h4>❓ No se pudo leer o no es comprobante ({r.noSirven.length})</h4>{r.noSirven.map(c=><Cap key={c.id} c={c}/>)}</div>}
+        {r.pares.length>0 && <div className="cq-sec"><h4>✅ Cuadran ({r.pares.length})</h4>{r.pares.map(p=><div key={p.c.id} className="cq-par"><Venta v={p.v}/><Cap c={p.c}/></div>)}</div>}
+        {r.vt.length===0 && caps.length===0 && <div className="tv-vacio">No hay ventas por transferencia ni capturas {dia===0?'hoy':'ayer'}.</div>}
+      </>}
+    </div>
+  </div></div>;
+}
+
 function TiendaView({productos, onCambio}){
   const [cart, setCart] = useState({}); /* 'pid|talla' -> cantidad */
   const [tel, setTel] = useState('');
@@ -3258,6 +3389,7 @@ function TiendaView({productos, onCambio}){
   const [dia, setDia] = useState(0); /* 0 hoy, -1 ayer */
   const [ventas, setVentas] = useState(null);
   const [anular, setAnular] = useState(null);
+  const [cuadre, setCuadre] = useState(false); /* cuadre-tienda */
   const ladoRef = useRef(null);
   const [ladoVisible, setLadoVisible] = useState(false);
   useEffect(()=>{ if(!ladoRef.current || !window.IntersectionObserver) return; const io = new IntersectionObserver(es=>setLadoVisible(es[0].isIntersecting),{threshold:0.15}); io.observe(ladoRef.current); return ()=>io.disconnect(); },[]);
@@ -3356,6 +3488,7 @@ function TiendaView({productos, onCambio}){
           <div className="tv-seg" style={{gridTemplateColumns:'1fr 1fr',width:170}}>{[[0,'Hoy'],[-1,'Ayer']].map(([k,t])=><button key={k} style={{height:36}} className={dia===k?'on':''} onClick={()=>setDia(k)}>{t}</button>)}</div></div>
         {ventas===null ? <div className="tv-vacio">Cargando…</div> : <>
           <div className="tv-sumas"><div>Ventas<b>{vs.length}</b></div><div>Prendas<b>{sum('unidades')}</b></div><div>Efectivo<b>{fmt(sum('efectivo'))||'$0'}</b></div><div>Transferencias<b>{fmt(sum('transferencia'))||'$0'}</b></div></div>
+          <button className="btn btn-ghost" style={{width:'100%',justifyContent:'center',height:46,marginBottom:10,fontSize:14}} onClick={()=>setCuadre(true)}>📷 Capturas y cuadre de transferencias</button>{/* cuadre-tienda */}
           {ventas.length===0 && <div className="tv-vacio">No hay ventas en tienda {dia===0?'hoy':'ayer'}.</div>}
           {ventas.map(v=><div key={v.id} className={`tv-venta ${v.anulada?'anul':''}`}>
             <div className="tvv-top"><b>{numVenta(v.numero)} · {v.cliente_nombre||'Sin nombre'}</b><b>{fmt(v.total)}</b></div>
@@ -3382,6 +3515,7 @@ function TiendaView({productos, onCambio}){
       </div>
     </div></div>}
 
+    {cuadre && <CuadreTienda dia={dia} ventas={ventas||[]} onClose={()=>setCuadre(false)}/>}
     {anular && <div className="modal-bg"><div className="modal">
       <h3>¿Anular {numVenta(anular.numero)}?</h3>
       <p>Se anula la venta de {anular.cliente_nombre||'esta clienta'} ({fmt(anular.total)}) y {anular.unidades==1?'la prenda vuelve':'las '+anular.unidades+' prendas vuelven'} al inventario. Úsalo solo si fue un error o la clienta lo devolvió.</p>
