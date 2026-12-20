@@ -628,6 +628,66 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 .aviso-btn.prim{background:#2B1F30;border-color:#2B1F30;color:#fff;}
 .ch-img{display:block;max-width:100%;width:260px;max-height:340px;object-fit:cover;border-radius:12px;background:#eee;}
 .pk-revisar{background:var(--amber-l);color:#7a5410;border-radius:12px;padding:12px 14px;font-size:18px;line-height:1.35;margin-top:10px;}
+/* venta-tienda (19-dic, Chispi): panel para registrar lo que se vende en el punto físico */
+.tv{padding:1rem 1.25rem 7rem;display:grid;gap:16px;}
+@media(min-width:900px){ .tv{grid-template-columns:minmax(0,1fr) 380px;align-items:start;padding-bottom:2rem;} .tv-lado{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;} .tv-barra{display:none !important;} }
+.tv-ayuda{font-size:13px;color:var(--night-3);line-height:1.45;margin:0 0 10px;}
+.tv-buscar{display:flex;align-items:center;gap:8px;background:white;border:1.5px solid var(--border);border-radius:12px;padding:0 12px;height:46px;margin-bottom:12px;}
+.tv-buscar svg{width:18px;height:18px;flex:none;color:var(--night-3);}
+.tv-buscar input{border:none;outline:none;flex:1;font-size:15px;font-family:var(--body);background:transparent;min-width:0;}
+.tv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
+@media(min-width:600px){ .tv-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));} }
+.tv-card{background:white;border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;}
+.tv-card.con{border-color:var(--night);box-shadow:0 0 0 1px var(--night);}
+.tv-foto{width:100%;aspect-ratio:4/5;object-fit:cover;background:var(--blush-l);display:block;max-height:230px;}
+.tv-info{padding:8px 10px 0;}
+.tv-nom{font-weight:700;font-size:14px;line-height:1.25;}
+.tv-pre{font-size:13px;color:var(--night-3);margin-top:2px;}
+.tv-chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px;}
+.tv-chip{min-width:50px;height:48px;padding:0 6px;border-radius:12px;border:1.5px solid var(--border);background:var(--mist);font-family:var(--body);font-weight:700;font-size:15px;color:var(--night);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;cursor:pointer;line-height:1.1;}
+.tv-chip small{font-size:10px;color:var(--night-3);font-weight:500;}
+.tv-chip.sel{border-color:var(--night);background:var(--blush-l);}
+.tv-chip:active{transform:scale(.95);}
+.tv-chip:disabled{opacity:.35;cursor:default;}
+.tv-chip .tv-n{position:absolute;top:-8px;right:-8px;background:var(--night);color:white;border-radius:11px;font-size:12px;min-width:22px;height:22px;display:flex;align-items:center;justify-content:center;padding:0 5px;}
+.tv-lado{background:white;border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;}
+.tv-lado h3{margin:0;font-size:17px;}
+.tv-campo label{font-size:11px;font-weight:600;color:var(--night-2);display:block;margin-bottom:5px;letter-spacing:.3px;text-transform:uppercase;}
+.tv-campo input{width:100%;box-sizing:border-box;height:46px;border:1.5px solid var(--border);border-radius:10px;padding:0 12px;font-size:16px;font-family:var(--body);outline:none;background:white;color:var(--night);}
+.tv-campo input:focus{border-color:var(--night);}
+.tv-ya{font-size:12px;color:var(--green);margin-top:5px;}
+.tv-lineas{display:flex;flex-direction:column;gap:6px;}
+.tv-linea{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--mist);border-radius:12px;}
+.tv-linea .tl-t{flex:1;min-width:0;font-size:14px;line-height:1.3;}
+.tv-linea .tl-t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tv-linea .tl-t span{color:var(--night-3);font-size:12px;}
+.tv-mini{display:flex;align-items:center;gap:4px;}
+.tv-mini button{width:34px;height:34px;border-radius:50%;border:none;background:white;box-shadow:0 1px 3px rgba(0,0,0,.12);font-size:18px;font-weight:700;cursor:pointer;color:var(--night-2);}
+.tv-mini b{min-width:22px;text-align:center;font-size:16px;}
+.tv-vacio{font-size:13px;color:var(--night-3);padding:10px;background:var(--mist);border-radius:12px;text-align:center;}
+.tv-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+.tv-seg button{height:46px;border-radius:10px;border:1.5px solid var(--border);background:white;font-family:var(--body);font-weight:600;font-size:14px;cursor:pointer;color:var(--night);}
+.tv-seg button.on{background:var(--night);color:white;border-color:var(--night);}
+.tv-total{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;}
+.tv-total b{font-size:24px;}
+.tv-aviso{font-size:13px;padding:9px 11px;border-radius:10px;background:var(--amber-l);color:var(--amber);line-height:1.4;}
+.tv-aviso.err{background:var(--red-l);color:var(--red);}
+.tv-reg{height:54px;font-size:16px;width:100%;justify-content:center;border-radius:12px;}
+.tv-barra{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--night);color:white;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;}
+.tv-barra button{height:44px;border-radius:10px;border:none;background:var(--blush);color:var(--night);font-weight:700;font-size:15px;padding:0 16px;font-family:var(--body);cursor:pointer;}
+.tv-dia{margin-top:6px;}
+.tv-dia-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.tv-dia-top h3{margin:0;font-size:17px;}
+.tv-sumas{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;}
+.tv-sumas div{background:white;border:1px solid var(--border);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--night-3);}
+.tv-sumas b{display:block;font-size:17px;color:var(--night);margin-top:2px;}
+.tv-venta{background:white;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px;line-height:1.4;}
+.tv-venta.anul{opacity:.5;}
+.tv-venta .tvv-top{display:flex;justify-content:space-between;gap:8px;}
+.tv-venta .tvv-it{color:var(--night-3);font-size:13px;}
+.tv-venta .tvv-btns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
+.tv-recibo{max-width:380px !important;text-align:left !important;}
+.tv-recibo pre{white-space:pre-wrap;font-family:var(--body);font-size:14px;background:var(--mist);border-radius:12px;padding:12px;margin:10px 0;line-height:1.45;}
 </style>
 </head>
 <body>
@@ -3165,6 +3225,171 @@ function Login({onLogin}){
 }
 
 /* ── APP ── */
+/* ── VENTA EN TIENDA (venta-tienda, 19-dic, Chispi) ──
+   Lo que se vende en el punto físico se registra aquí: descuenta del inventario al instante (el bot ya no lo puede vender),
+   todo o nada en la base (nf_venta_tienda), precio sale del inventario. Recibo por el WhatsApp del aparato (no por el bot). */
+const telLimpio = t => { let d = String(t||'').replace(/\D/g,''); if(d.length===12 && d.startsWith('57')) d = d.slice(2); return d; };
+const telTienda = t => { const d = telLimpio(t); return d.length===10 ? d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6) : d; };
+const numVenta = n => 'T-'+String(n).padStart(4,'0');
+const pagoTexto = v => v.pago==='efectivo' ? 'Efectivo' : v.pago==='transferencia' ? 'Transferencia' : 'Efectivo '+fmt(v.efectivo)+' + Transferencia '+fmt(v.transferencia);
+function reciboTexto(v){
+  const f = new Date(v.created_at||Date.now()).toLocaleString('es-CO',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'});
+  const nom = String(v.cliente_nombre||'').trim().split(/\s+/)[0];
+  const lineas = (v.items||[]).map(i=>'- '+i.nombre+(i.ref?' ('+i.ref+')':'')+', talla '+i.talla+': '+i.cantidad+(i.cantidad==1?' unidad':' unidades')+' = '+fmt(i.subtotal)).join('\n');
+  return (nom?'Hola '+nom+', ':'Hola, ')+'gracias por tu compra en Nova Floe.\n\nRecibo '+numVenta(v.numero)+' · '+f+'\n'+lineas+'\n\nTotal: '+fmt(v.total)+'\nPago: '+pagoTexto(v)+'\n\nSe te hizo entrega de estas prendas.';
+}
+function abrirRecibo(v){
+  const d = telLimpio(v.cliente_telefono);
+  const url = 'https://wa.me/'+(d.length===10?'57'+d:'')+'?text='+encodeURIComponent(reciboTexto(v));
+  window.open(url, '_blank');
+}
+function TiendaView({productos, onCambio}){
+  const [cart, setCart] = useState({}); /* 'pid|talla' -> cantidad */
+  const [tel, setTel] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [nombreAuto, setNombreAuto] = useState(false);
+  const [ya, setYa] = useState(null);
+  const [pago, setPago] = useState('efectivo');
+  const [efectivo, setEfectivo] = useState('');
+  const [q, setQ] = useState('');
+  const [reservas, setReservas] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [hecha, setHecha] = useState(null);
+  const [dia, setDia] = useState(0); /* 0 hoy, -1 ayer */
+  const [ventas, setVentas] = useState(null);
+  const [anular, setAnular] = useState(null);
+  const ladoRef = useRef(null);
+  const [ladoVisible, setLadoVisible] = useState(false);
+  useEffect(()=>{ if(!ladoRef.current || !window.IntersectionObserver) return; const io = new IntersectionObserver(es=>setLadoVisible(es[0].isIntersecting),{threshold:0.15}); io.observe(ladoRef.current); return ()=>io.disconnect(); },[]);
+
+  useEffect(()=>{ let vivo = true; sb.from('nf_reservas_activas').select('producto_id,talla,cantidad_reservada').then(({data})=>{ if(vivo && data){ const m = {}; data.forEach(r=>{ m[r.producto_id+'|'+r.talla] = Number(r.cantidad_reservada||0); }); setReservas(m); } }); return ()=>{ vivo = false; }; },[productos]);
+  async function cargarVentas(){
+    const d = diaCol(Date.now() + dia*864e5);
+    const desde = new Date(d+'T00:00:00-05:00').toISOString(), hasta = new Date(new Date(desde).getTime()+864e5).toISOString();
+    const {data,error} = await sb.from('nf_ventas_tienda').select('*').eq('prueba',false).gte('created_at',desde).lt('created_at',hasta).order('created_at',{ascending:false});
+    if(!error) setVentas(data||[]);
+  }
+  useEffect(()=>{ setVentas(null); cargarVentas(); const t = setInterval(cargarVentas, 30000); return ()=>clearInterval(t); },[dia]);
+  /* autollenar la clienta al escribir su número */
+  useEffect(()=>{ const d = telLimpio(tel); if(d.length!==10){ setYa(null); if(nombreAuto){ setNombre(''); setNombreAuto(false); } return; }
+    let vivo = true; sb.rpc('nf_buscar_clienta',{p_tel:d}).then(({data})=>{ if(!vivo || !data) return; setYa(data);
+      if(data.nombre && (!nombre.trim() || nombreAuto)){ setNombre(data.nombre.replace(/\s+/g,' ').trim()); setNombreAuto(true); } });
+    return ()=>{ vivo = false; }; },[tel]);
+
+  const disponibles = productos.filter(p=>Number(p.precio||0)>=1000 && stockTotal(p)>0);
+  const sinT = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const lista = disponibles.filter(p=>!q.trim() || sinT(p.nombre+' '+(p.ref||'')).includes(sinT(q.trim())));
+  const prodDe = id => productos.find(p=>p.id===id);
+  const hay = (p,t) => parseInt((p.tallas||{})[t])||0;
+  const lineas = Object.entries(cart).filter(([,n])=>n>0).map(([k,n])=>{ const [pid,t] = k.split('|'); const p = prodDe(pid); return {k,pid,t,n,p}; }).filter(l=>l.p);
+  const unidades = lineas.reduce((s,l)=>s+l.n,0);
+  const total = lineas.reduce((s,l)=>s+l.n*Number(l.p.precio||0),0);
+  const pasan = lineas.filter(l=>l.n>hay(l.p,l.t));
+  const tocanApartadas = lineas.filter(l=>l.n<=hay(l.p,l.t) && l.n > hay(l.p,l.t)-(reservas[l.k]||0));
+  const efNum = Math.max(0, Math.min(total, parseInt(String(efectivo).replace(/\D/g,''))||0));
+  const mixtoMal = pago==='mixto' && (efNum<=0 || efNum>=total);
+  const puede = unidades>0 && pasan.length===0 && !mixtoMal && !guardando;
+
+  function sumar(p,t,d){ const k = p.id+'|'+t; setCart(c=>{ let n = (c[k]||0)+d; if(n<0) n = 0; if(n>hay(p,t)){ n = hay(p,t); toast('Solo hay '+hay(p,t)+' en la talla '+t); } const x = {...c}; if(n===0) delete x[k]; else x[k] = n; return x; }); }
+  function limpiar(){ setCart({}); setTel(''); setNombre(''); setNombreAuto(false); setYa(null); setPago('efectivo'); setEfectivo(''); setQ(''); }
+  async function registrar(){
+    if(!puede) return; setGuardando(true);
+    try{
+      const items = lineas.map(l=>({producto_id:l.pid, talla:l.t, cantidad:l.n}));
+      const {data,error} = await sb.rpc('nf_venta_tienda',{p_nombre:nombre.trim(), p_telefono:telLimpio(tel), p_items:items, p_pago:pago, p_efectivo:pago==='mixto'?efNum:0, p_nota:'', p_prueba:false});
+      if(error) throw error;
+      const v = {id:data.id, numero:data.numero, items:data.items, total:data.total, unidades:data.unidades, pago, efectivo:pago==='efectivo'?data.total:pago==='mixto'?efNum:0, transferencia:pago==='transferencia'?data.total:pago==='mixto'?data.total-efNum:0, cliente_nombre:nombre.trim(), cliente_telefono:telLimpio(tel), created_at:new Date().toISOString()};
+      setHecha(v); limpiar(); onCambio && onCambio(); cargarVentas();
+    }catch(e){ toast('No se registró: '+String((e && e.message)||'revisa el internet').replace(/^.*?: /,'')); onCambio && onCambio(); }
+    setGuardando(false);
+  }
+  async function confirmarAnular(v){
+    setAnular(null);
+    const {error} = await sb.rpc('nf_anular_venta_tienda',{p_id:v.id});
+    if(error){ toast('No se pudo anular: '+error.message); return; }
+    toast('Venta '+numVenta(v.numero)+' anulada. Las unidades volvieron al inventario.'); onCambio && onCambio(); cargarVentas();
+  }
+
+  const vs = (ventas||[]).filter(v=>!v.anulada);
+  const sum = (k)=>vs.reduce((s,v)=>s+Number(v[k]||0),0);
+  return <div className="tv">
+    <div>
+      <p className="tv-ayuda">Toca la talla de cada prenda que se lleva la clienta (un toque = una unidad). Al registrar, se descuenta del inventario al instante y el bot ya no lo vende.</p>
+      <div className="tv-buscar"><Ico.Search/><input placeholder="Buscar por nombre o referencia..." value={q} onChange={e=>setQ(e.target.value)}/>{q && <button className="btn btn-ghost" style={{height:30,padding:'0 10px'}} onClick={()=>setQ('')}>✕</button>}</div>
+      {disponibles.length===0 ? <div className="tv-vacio">No hay prendas con unidades en el inventario.</div> :
+      <div className="tv-grid">
+        {lista.map(p=>{ const tallas = Object.keys(p.tallas||{}).filter(t=>hay(p,t)>0).sort(cmpTalla); const enCart = tallas.some(t=>cart[p.id+'|'+t]);
+          return <div key={p.id} className={`tv-card ${enCart?'con':''}`}>
+            {p.foto_url ? <img className="tv-foto" src={p.foto_url} alt="" loading="lazy"/> : <div className="tv-foto"/>}
+            <div className="tv-info"><div className="tv-nom">{p.nombre}</div><div className="tv-pre">{fmt(p.precio)}{p.ref?' · '+p.ref:''}</div></div>
+            <div className="tv-chips">{tallas.map(t=>{ const n = cart[p.id+'|'+t]||0; return <button key={t} className={`tv-chip ${n?'sel':''}`} disabled={n>=hay(p,t)} onClick={()=>sumar(p,t,1)}>{etiquetaTalla(t)}<small>hay {hay(p,t)-n}</small>{n>0 && <span className="tv-n">{n}</span>}</button>; })}</div>
+          </div>; })}
+        {lista.length===0 && <div className="tv-vacio" style={{gridColumn:'1/-1'}}>Nada coincide con “{q}”.</div>}
+      </div>}
+    </div>
+
+    <div className="tv-lado" ref={ladoRef}>
+      <h3>Venta en tienda</h3>
+      <div className="tv-campo"><label>Celular de la clienta</label><input inputMode="numeric" placeholder="Ej: 300 123 4567" value={tel} onChange={e=>setTel(e.target.value)} maxLength={16}/>
+        {ya && (ya.compras_bot>0 || ya.compras_tienda>0) && <div className="tv-ya">Ya es clienta: {[ya.compras_bot>0 ? ya.compras_bot+(ya.compras_bot==1?' compra':' compras')+' por el bot' : '', ya.compras_tienda>0 ? ya.compras_tienda+' en tienda' : ''].filter(Boolean).join(' y ')}.</div>}</div>
+      <div className="tv-campo"><label>Nombre</label><input placeholder="Nombre de la clienta" value={nombre} onChange={e=>{ setNombre(e.target.value); setNombreAuto(false); }} maxLength={80}/></div>
+      <div className="tv-lineas">
+        {lineas.length===0 ? <div className="tv-vacio">Todavía no has agregado prendas.</div> : lineas.map(l=>
+          <div className="tv-linea" key={l.k}>
+            <div className="tl-t"><b>{l.p.nombre}</b><span>Talla {l.t} · {fmt(l.n*Number(l.p.precio||0))}</span></div>
+            <div className="tv-mini"><button onClick={()=>sumar(l.p,l.t,-1)} aria-label="Quitar uno">−</button><b>{l.n}</b><button onClick={()=>sumar(l.p,l.t,1)} aria-label="Agregar uno">+</button></div>
+          </div>)}
+      </div>
+      <div className="tv-campo"><label>¿Cómo pagó?</label>
+        <div className="tv-seg">{[['efectivo','Efectivo'],['transferencia','Transferencia'],['mixto','Las dos']].map(([k,t])=><button key={k} className={pago===k?'on':''} onClick={()=>setPago(k)}>{t}</button>)}</div></div>
+      {pago==='mixto' && <div className="tv-campo"><label>¿Cuánto en efectivo?</label><input inputMode="numeric" placeholder="Ej: 50.000" value={efectivo} onChange={e=>setEfectivo(e.target.value)}/>
+        {total>0 && efNum>0 && efNum<total && <div className="tv-ya" style={{color:'var(--night-2)'}}>Transferencia: {fmt(total-efNum)}</div>}</div>}
+      {mixtoMal && unidades>0 && <div className="tv-aviso">Escribe cuánto pagó en efectivo (menos que el total).</div>}
+      {pasan.length>0 && <div className="tv-aviso err">Ya no alcanza: {pasan.map(l=>l.p.nombre+' talla '+l.t+' (quedan '+hay(l.p,l.t)+')').join(', ')}. Bájale la cantidad.</div>}
+      {tocanApartadas.length>0 && <div className="tv-aviso">Ojo: {tocanApartadas.map(l=>l.p.nombre+' talla '+l.t).join(', ')} {tocanApartadas.length===1?'tiene':'tienen'} unidades apartadas por clientas del bot que están pagando. Si la vendes aquí, a una de ellas le puede faltar.</div>}
+      <div className="tv-total"><span>{unidades} {unidades===1?'prenda':'prendas'}</span><b>{fmt(total)||'$0'}</b></div>
+      <button className="btn btn-primary tv-reg" disabled={!puede} style={{opacity:puede?1:.45}} onClick={registrar}>{guardando ? 'Registrando…' : 'Registrar venta'}</button>
+      {unidades>0 && <button className="btn btn-ghost" onClick={limpiar} style={{justifyContent:'center'}}>Borrar y empezar otra</button>}
+
+      <div className="tv-dia">
+        <div className="tv-dia-top"><h3>Ventas en tienda</h3>
+          <div className="tv-seg" style={{gridTemplateColumns:'1fr 1fr',width:170}}>{[[0,'Hoy'],[-1,'Ayer']].map(([k,t])=><button key={k} style={{height:36}} className={dia===k?'on':''} onClick={()=>setDia(k)}>{t}</button>)}</div></div>
+        {ventas===null ? <div className="tv-vacio">Cargando…</div> : <>
+          <div className="tv-sumas"><div>Ventas<b>{vs.length}</b></div><div>Prendas<b>{sum('unidades')}</b></div><div>Efectivo<b>{fmt(sum('efectivo'))||'$0'}</b></div><div>Transferencias<b>{fmt(sum('transferencia'))||'$0'}</b></div></div>
+          {ventas.length===0 && <div className="tv-vacio">No hay ventas en tienda {dia===0?'hoy':'ayer'}.</div>}
+          {ventas.map(v=><div key={v.id} className={`tv-venta ${v.anulada?'anul':''}`}>
+            <div className="tvv-top"><b>{numVenta(v.numero)} · {v.cliente_nombre||'Sin nombre'}</b><b>{fmt(v.total)}</b></div>
+            <div className="tvv-it">{new Date(v.created_at).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'})}{v.cliente_telefono?' · '+telTienda(v.cliente_telefono):''} · {pagoTexto(v)}{v.anulada?' · ANULADA':''}</div>
+            <div className="tvv-it">{(v.items||[]).map(i=>i.nombre+' T'+i.talla+' ×'+i.cantidad).join(', ')}</div>
+            {!v.anulada && <div className="tvv-btns">
+              <button className="btn btn-ghost" onClick={()=>abrirRecibo(v)}>Mandar recibo</button>
+              <button className="btn btn-danger-soft" onClick={()=>setAnular(v)}>Anular</button>
+            </div>}
+          </div>)}
+        </>}
+      </div>
+    </div>
+
+    {unidades>0 && !ladoVisible && <div className="tv-barra"><span>{unidades} {unidades===1?'prenda':'prendas'} · <b>{fmt(total)}</b></span><button onClick={()=>ladoRef.current && ladoRef.current.scrollIntoView({behavior:'smooth',block:'start'})}>Terminar venta ↓</button></div>}
+
+    {hecha && <div className="modal-bg"><div className="modal tv-recibo">
+      <h3 style={{margin:0}}>✓ Venta {numVenta(hecha.numero)} registrada</h3>
+      <div style={{fontSize:13,color:'var(--night-3)',marginTop:4}}>Ya se descontó del inventario.</div>
+      <pre>{reciboTexto(hecha)}</pre>
+      <div className="modal-btns" style={{flexDirection:'column'}}>
+        {telLimpio(hecha.cliente_telefono).length===10 && <button className="btn btn-primary btn-lg" style={{justifyContent:'center',height:50}} onClick={()=>abrirRecibo(hecha)}>Mandar recibo por WhatsApp</button>}
+        <button className="btn btn-ghost btn-lg" style={{justifyContent:'center',height:46}} onClick={()=>setHecha(null)}>Nueva venta</button>
+      </div>
+    </div></div>}
+
+    {anular && <div className="modal-bg"><div className="modal">
+      <h3>¿Anular {numVenta(anular.numero)}?</h3>
+      <p>Se anula la venta de {anular.cliente_nombre||'esta clienta'} ({fmt(anular.total)}) y {anular.unidades==1?'la prenda vuelve':'las '+anular.unidades+' prendas vuelven'} al inventario. Úsalo solo si fue un error o la clienta lo devolvió.</p>
+      <div className="modal-btns"><button className="btn btn-ghost" onClick={()=>setAnular(null)}>Cancelar</button><button className="btn btn-danger-soft btn-lg" onClick={()=>confirmarAnular(anular)}>Anular</button></div>
+    </div></div>}
+  </div>;
+}
+
 function App(){
   const [auth, setAuth] = useState(()=>{ try{ return sessionStorage.getItem('nf_ok')==='1' || (Date.now() - Number(localStorage.getItem('nf_ok_ts')||0) < 30*864e5); }catch(e){ return false; } });
   const [view, setView] = useState('inventario');
@@ -3283,6 +3508,7 @@ function App(){
       {/* TABS (24-nov: sin Live ni Calculadora; Avisos como pestaña; Historial al final) */}
       <div className="tabs">
         <button className={`tab ${view==='inventario'?'on':''}`} onClick={()=>setView('inventario')}>Inventario</button>
+        <button className={`tab ${view==='tienda'?'on':''}`} onClick={()=>setView('tienda')}>Venta en tienda</button>{/* venta-tienda */}
         <button className={`tab ${view==='pedidos'?'on':''}`} onClick={()=>setView('pedidos')}>Pedidos vendidos{pedPend>0 && <span className="tab-n">{pedPend}</span>}</button>
         <button className={`tab ${view==='avisos'?'on':''}`} onClick={()=>setView('avisos')}>Avisos{nAvisos>0 && <span className="tab-n">{nAvisos}</span>}</button>{/* pestaña-avisos */}
         <button className={`tab ${view==='chats'?'on':''}`} onClick={()=>setView('chats')}>Chats{chatsPend>0 && <span className="tab-n">{chatsPend}</span>}</button>
@@ -3294,7 +3520,7 @@ function App(){
         {/* sin-tab-historial (25-nov): se quitó la pestaña; el historial de un producto se abre desde su tarjeta */}
       </div>
 
-      {view==='pedidos' ? <PedidosView productos={prods}/> : view==='avisos' ? <div className="avisos-pag">
+      {view==='tienda' ? <TiendaView productos={prods} onCambio={()=>{ escrituraRef.current = Date.now(); DB.cargar().then(setProds).catch(()=>{}); }}/> : view==='pedidos' ? <PedidosView productos={prods}/> : view==='avisos' ? <div className="avisos-pag">
           <AvisosPedidos productos={prods} onN={setPedAvisos}/>{/* pedidos-simples */}
           {invPend && <div className="aviso-card" style={{borderLeftColor:'#5B7FD6'}}><div className="aviso-top"><span className="aviso-nombre">📦 Revisar inventario</span></div><div className="aviso-motivo">{alertaEnt.alerta_inventario}</div><div className="aviso-btns"><button className="aviso-btn" onClick={()=>guardarQuitadas({...quitadas, inv:alertaEnt.alerta_inventario})}>✓ Listo</button></div></div>}
           {avisosTexto && <AvisosClientas texto={avisosTexto} completo quitados={quitadas.avisos||[]} onQuitar={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})} onQuitarTodos={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})}/>}
