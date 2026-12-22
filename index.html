@@ -1712,6 +1712,8 @@ function PedidosView({productos}){
   const [pedidos, setPedidos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [filtro, setFiltro] = useState('listo');
+  const [nTiendaHoy, setNTiendaHoy] = useState(0); /* tienda-en-pedidos-22dic */
+  useEffect(()=>{ let vivo = true; const ir = ()=>{ const d = diaCol(Date.now()); sb.from('nf_ventas_tienda').select('id',{count:'exact',head:true}).eq('prueba',false).eq('anulada',false).gte('created_at',new Date(d+'T00:00:00-05:00').toISOString()).then(({count})=>{ if(vivo && typeof count==='number') setNTiendaHoy(count); }); }; ir(); const t = setInterval(ir, 60000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
   const [subMay, setSubMay] = useState(''); /* por-mayor-fijo (3-dic, Chispi): pestaña Por mayor siempre visible, con sus 3 pasos */
   const [busca, setBusca] = useState(''); /* buscador-pedidos (26-nov): buscar una clienta por nombre, teléfono o ciudad en todos los pedidos */
   const [subiendoSky, setSubiendoSky] = useState(false);
@@ -2038,7 +2040,7 @@ function PedidosView({productos}){
   const buscados = _q ? agruparPedidos(pedidos.filter(p=>p.estado!=='cancelado' && (_sinT((p.envio_nombre||'')+' '+(p.cliente_nombre||'')+' '+(p.envio_ciudad||'')).includes(_q) || (_qD.length>=4 && String((p.cliente_telefono||'')+' '+(p.envio_telefono||'')+' '+(p.telefono_real||'')).includes(_qD))))) : null;
   const lista = buscados ? buscados : filtro==='guardando' ? guardadosG : filtro==='mayoreo' ? (subMaySel==='empacar' ? mayoreoG : subMaySel==='despachar' ? mayDespachar : mayListos) : filtro==='listo' ? porEmpacar : filtro==='datos' ? faltanDatos : empacados.filter(g=>pasoDe(g)===pasoSel).sort((a,b)=> fechaG(b)-fechaG(a) /* dias-todos-pasos: todos los pasos de Ya empacados van por día, lo más nuevo arriba */);
   listaRef.current = lista; const clvFotos = filtro + '|' + lista.map(g=>g.filas.map(f=>f.id+(f.envio_pagado?'p':'')+(f.envio_cobro_at?'c':'')).join('.')).join(',');
-  useEffect(()=>{ if(['cobros','historial'].includes(filtro)) return; let vivo = true; /* comprobantes-en-tarjeta */
+  useEffect(()=>{ if(['cobros','historial','tienda'].includes(filtro)) return; let vivo = true; /* comprobantes-en-tarjeta */
     const ir = ()=>fotosDePagos(listaRef.current.flatMap(g=>g.filas)).then(x=>{ if(vivo) setFotosCobro(x); }).catch(()=>{});
     ir(); const t = setInterval(()=>{ if(document.visibilityState==='visible') ir(); }, 45000); return ()=>{ vivo = false; clearInterval(t); }; },[clvFotos]);
   const vacio = {guardando:'No hay prendas guardadas. Cuando una clienta que ya pagó pida que le guarden la prenda, el bot la pone aquí sola.', mayoreo:({empacar:'No hay pedidos por mayor por empacar.', despachar:'No hay pedidos por mayor empacados esperando despacho.', listos:'Todavía no hay pedidos por mayor despachados en los últimos 14 días.'})[subMaySel], listo:'No hay pedidos por empacar por ahora. Cuando llegue uno, aparece aquí solo.',esperando:'No hay pagos en revisión.', hechos:({cobrar:'No hay envíos por cobrar.', esperando:'Nadie está debiendo el envío.', imprimir:'No hay guías por imprimir ahora.', listos:'No hay paquetes con guía de ayer ni de hoy. Los anteriores están aquí abajo.', monteria:'No hay domicilios de Montería empacados.'})[pasoSel],revisar:'No hay pagos por revisar.',datos:'No hay clientas pendientes de mandar sus datos.'}[filtro];
@@ -2051,6 +2053,7 @@ function PedidosView({productos}){
         <button className={`pk-chip ${filtro==='guardando'?'on':''}`} onClick={()=>setFiltro('guardando')} style={filtro==='guardando'?undefined:{background:'#F3ECFB',color:'#4E2F73'}}>🧺 Guardando ({guardadosG.length})</button>
         <button className={`pk-chip ${filtro==='mayoreo'?'on':''}`} onClick={()=>setFiltro('mayoreo')} style={filtro==='mayoreo'?undefined:{background:'#FFF4D6',color:'#8A5A00',fontWeight:700}}>📦 Por mayor ({mayoreoG.length + mayDespachar.length})</button>
         <button className={`pk-chip ${filtro==='historial'?'on':''}`} onClick={()=>setFiltro('historial')}>📚 Historial de envíos</button>
+        <button className={`pk-chip ${filtro==='tienda'?'on':''}`} onClick={()=>setFiltro('tienda')} style={filtro==='tienda'?undefined:{background:'#E9F5EE',color:'#1F5E3B',fontWeight:700}}>🏬 Venta en tienda{nTiendaHoy>0?' ('+nTiendaHoy+')':''}</button>{/* tienda-en-pedidos-22dic */}
         {/* pedidos-simples (25-nov): Esperando confirmación, Por revisar y Con aviso están en la pestaña Avisos; Falta pagar envío y Cobros de envío se quitaron (el envío se ve en cada tarjeta) */}
         {faltanDatos.length>0 && <button className={`pk-chip ${filtro==='datos'?'on':''}`} onClick={()=>setFiltro('datos')}>Faltan datos ({faltanDatos.length})</button>}
       </div>
@@ -2161,7 +2164,7 @@ function PedidosView({productos}){
           </div>}
           {p==='error' && <div style={{marginTop:8,color:'#C0392B'}}>⚠️ {guias.error} <button className="pk-btn sec" style={{marginLeft:8,minWidth:0,flex:'none',padding:'8px 12px'}} onClick={()=>setGuias({paso:''})}>Cerrar</button></div>}
         </div>); })()}
-      {filtro==='historial' && !buscados ? <HistorialEnvios productos={productos} zona={zona}/> :
+      {filtro==='tienda' ? <VentasTiendaPedidos busca={busca}/> : filtro==='historial' && !buscados ? <HistorialEnvios productos={productos} zona={zona}/> :
       <div className="pedidos-list">
         {cargando
           ? <div className="loading-page"><div className="spinner"/></div>
@@ -3254,6 +3257,31 @@ function Login({onLogin}){
 const telLimpio = t => { let d = String(t||'').replace(/\D/g,''); if(d.length===12 && d.startsWith('57')) d = d.slice(2); return d; };
 const telTienda = t => { const d = telLimpio(t); return d.length===10 ? d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6) : d; };
 const numVenta = n => 'T-'+String(n).padStart(4,'0');
+/* tienda-en-pedidos-22dic: las ventas de la tienda física también se ven en Pedidos vendidos, por día (últimos 30 días) */
+function VentasTiendaPedidos({busca}){
+  const [ventas, setVentas] = useState(null);
+  useEffect(()=>{ let vivo = true; const ir = ()=>sb.from('nf_ventas_tienda').select('*').eq('prueba',false).gte('created_at',new Date(Date.now()-30*864e5).toISOString()).order('created_at',{ascending:false}).limit(2000).then(({data,error})=>{ if(vivo && !error) setVentas(data||[]); }); ir(); const t = setInterval(ir, 30000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
+  if(ventas===null) return <div className="loading-page"><div className="spinner"/></div>;
+  const sinT = x => String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const q = sinT((busca||'').trim()), qd = (busca||'').replace(/\D/g,'');
+  const lista = !q ? ventas : ventas.filter(v=>sinT(v.cliente_nombre+' '+numVenta(v.numero)+' '+(v.items||[]).map(i=>i.nombre).join(' ')).includes(q) || (qd.length>=4 && String(v.cliente_telefono||'').includes(qd)));
+  const dias = []; lista.forEach(v=>{ const d = diaCol(v.created_at); let g = dias.find(x=>x.d===d); if(!g){ g = {d, vs:[]}; dias.push(g); } g.vs.push(v); });
+  const hoy = diaCol(Date.now()), ayer = diaCol(Date.now()-864e5);
+  const nomDia = d => d===hoy ? 'Hoy' : d===ayer ? 'Ayer' : new Date(d+'T12:00:00-05:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Bogota'});
+  return <div>
+    <div className="pk-nota" style={{background:'#E9F5EE',borderColor:'#9CCFB2'}}>🏬 <b>Ventas en la tienda física</b> (últimos 30 días). Se registran en la pestaña <b>Venta en tienda</b>; ahí mismo se anulan o se manda el recibo. Ya se descontaron del inventario: <b>no se empacan ni se envían</b>.</div>
+    {dias.length===0 && <div className="empty"><p style={{fontSize:18}}>{q ? 'No encontré ventas en tienda con "'+busca.trim()+'".' : 'Todavía no hay ventas en tienda en los últimos 30 días.'}</p></div>}
+    {dias.map(g=>{ const vs = g.vs.filter(v=>!v.anulada); const s = k=>vs.reduce((a,v)=>a+Number(v[k]||0),0);
+      return <div key={g.d} style={{marginBottom:18}}>
+        <div style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8,alignItems:'baseline',margin:'6px 2px 8px'}}><b style={{fontSize:17,textTransform:'capitalize'}}>{nomDia(g.d)}</b><span style={{fontSize:14,color:'var(--night-2)'}}>{vs.length} {vs.length===1?'venta':'ventas'} · {s('unidades')} {s('unidades')===1?'prenda':'prendas'} · <b>{fmt(s('total'))||'$0'}</b> (efectivo {fmt(s('efectivo'))||'$0'} · transferencias {fmt(s('transferencia'))||'$0'})</span></div>
+        {g.vs.map(v=><div key={v.id} className={`tv-venta ${v.anulada?'anul':''}`}>
+          <div className="tvv-top"><b>{numVenta(v.numero)} · {v.cliente_nombre||'Sin nombre'}</b><b>{fmt(v.total)}</b></div>
+          <div className="tvv-it">{new Date(v.created_at).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'})}{v.cliente_telefono?' · '+telTienda(v.cliente_telefono):''} · {pagoTexto(v)}{v.anulada?' · ANULADA':''}</div>
+          <div className="tvv-it">{(v.items||[]).map(i=>i.nombre+' T'+i.talla+' ×'+i.cantidad).join(', ')}</div>
+        </div>)}
+      </div>; })}
+  </div>;
+}
 const pagoTexto = v => v.pago==='efectivo' ? 'Efectivo' : v.pago==='transferencia' ? 'Transferencia' : 'Efectivo '+fmt(v.efectivo)+' + Transferencia '+fmt(v.transferencia);
 function reciboTexto(v){
   const f = new Date(v.created_at||Date.now()).toLocaleString('es-CO',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'});
