@@ -3422,7 +3422,7 @@ function TiendaView({productos, onCambio}){
   const [ladoVisible, setLadoVisible] = useState(false);
   useEffect(()=>{ if(!ladoRef.current || !window.IntersectionObserver) return; const io = new IntersectionObserver(es=>setLadoVisible(es[0].isIntersecting),{threshold:0.15}); io.observe(ladoRef.current); return ()=>io.disconnect(); },[]);
 
-  useEffect(()=>{ let vivo = true; sb.from('nf_reservas_activas').select('producto_id,talla,cantidad_reservada').then(({data})=>{ if(vivo && data){ const m = {}; data.forEach(r=>{ m[r.producto_id+'|'+r.talla] = Number(r.cantidad_reservada||0); }); setReservas(m); } }); return ()=>{ vivo = false; }; },[productos]);
+  useEffect(()=>{ let vivo = true; /* apartados-bloquean-tienda-22dic: las apartadas se refrescan cada 20 s y NO se pueden vender en tienda */ const ir = ()=>sb.from('nf_reservas_activas').select('producto_id,talla,cantidad_reservada').then(({data})=>{ if(vivo && data){ const m = {}; data.forEach(r=>{ m[r.producto_id+'|'+r.talla] = Number(r.cantidad_reservada||0); }); setReservas(m); } }); ir(); const t = setInterval(ir, 20000); return ()=>{ vivo = false; clearInterval(t); }; },[productos]);
   async function cargarVentas(){
     const d = diaCol(Date.now() + dia*864e5);
     const desde = new Date(d+'T00:00:00-05:00').toISOString(), hasta = new Date(new Date(desde).getTime()+864e5).toISOString();
@@ -3440,17 +3440,19 @@ function TiendaView({productos, onCambio}){
   const sinT = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const lista = disponibles.filter(p=>!q.trim() || sinT(p.nombre+' '+(p.ref||'')).includes(sinT(q.trim())));
   const prodDe = id => productos.find(p=>p.id===id);
-  const hay = (p,t) => parseInt((p.tallas||{})[t])||0;
+  const hayTotal = (p,t) => parseInt((p.tallas||{})[t])||0;
+  const apart = (p,t) => Math.min(hayTotal(p,t), reservas[p.id+'|'+t]||0);
+  const hay = (p,t) => Math.max(0, hayTotal(p,t) - apart(p,t)); /* apartados-bloquean-tienda-22dic */
   const lineas = Object.entries(cart).filter(([,n])=>n>0).map(([k,n])=>{ const [pid,t] = k.split('|'); const p = prodDe(pid); return {k,pid,t,n,p}; }).filter(l=>l.p);
   const unidades = lineas.reduce((s,l)=>s+l.n,0);
   const total = lineas.reduce((s,l)=>s+l.n*Number(l.p.precio||0),0);
   const pasan = lineas.filter(l=>l.n>hay(l.p,l.t));
-  const tocanApartadas = lineas.filter(l=>l.n<=hay(l.p,l.t) && l.n > hay(l.p,l.t)-(reservas[l.k]||0));
+  const tocanApartadas = [];
   const efNum = Math.max(0, Math.min(total, parseInt(String(efectivo).replace(/\D/g,''))||0));
   const mixtoMal = pago==='mixto' && (efNum<=0 || efNum>=total);
   const puede = unidades>0 && pasan.length===0 && !mixtoMal && !guardando;
 
-  function sumar(p,t,d){ const k = p.id+'|'+t; setCart(c=>{ let n = (c[k]||0)+d; if(n<0) n = 0; if(n>hay(p,t)){ n = hay(p,t); toast('Solo hay '+hay(p,t)+' en la talla '+t); } const x = {...c}; if(n===0) delete x[k]; else x[k] = n; return x; }); }
+  function sumar(p,t,d){ const k = p.id+'|'+t; setCart(c=>{ let n = (c[k]||0)+d; if(n<0) n = 0; if(n>hay(p,t)){ n = hay(p,t); toast(apart(p,t)>0 ? (hay(p,t)>0 ? 'Solo hay '+hay(p,t)+' libre'+(hay(p,t)===1?'':'s')+' en la talla '+t+'. ' : 'La talla '+t+' está apartada. ')+(apart(p,t)===1?'La otra está apartada':'Las otras '+apart(p,t)+' están apartadas')+' por una clienta del bot que está pagando; si no paga a tiempo se libera sola.' : 'Solo hay '+hay(p,t)+' en la talla '+t); } const x = {...c}; if(n===0) delete x[k]; else x[k] = n; return x; }); }
   function limpiar(){ setCart({}); setTel(''); setNombre(''); setNombreAuto(false); setYa(null); setPago('efectivo'); setEfectivo(''); setQ(''); }
   async function registrar(){
     if(!puede) return; setGuardando(true);
@@ -3478,11 +3480,11 @@ function TiendaView({productos, onCambio}){
       <div className="tv-buscar"><Ico.Search/><input placeholder="Buscar por nombre o referencia..." value={q} onChange={e=>setQ(e.target.value)}/>{q && <button className="btn btn-ghost" style={{height:30,padding:'0 10px'}} onClick={()=>setQ('')}>✕</button>}</div>
       {disponibles.length===0 ? <div className="tv-vacio">No hay prendas con unidades en el inventario.</div> :
       <div className="tv-grid">
-        {lista.map(p=>{ const tallas = Object.keys(p.tallas||{}).filter(t=>hay(p,t)>0).sort(cmpTalla); const enCart = tallas.some(t=>cart[p.id+'|'+t]);
+        {lista.map(p=>{ const tallas = Object.keys(p.tallas||{}).filter(t=>hayTotal(p,t)>0).sort(cmpTalla); const enCart = tallas.some(t=>cart[p.id+'|'+t]);
           return <div key={p.id} className={`tv-card ${enCart?'con':''}`}>
             {p.foto_url ? <img className="tv-foto" src={p.foto_url} alt="" loading="lazy"/> : <div className="tv-foto"/>}
             <div className="tv-info"><div className="tv-nom">{p.nombre}</div><div className="tv-pre">{fmt(p.precio)}{p.ref?' · '+p.ref:''}</div></div>
-            <div className="tv-chips">{tallas.map(t=>{ const n = cart[p.id+'|'+t]||0; return <button key={t} className={`tv-chip ${n?'sel':''}`} disabled={n>=hay(p,t)} onClick={()=>sumar(p,t,1)}>{etiquetaTalla(t)}<small>hay {hay(p,t)-n}</small>{n>0 && <span className="tv-n">{n}</span>}</button>; })}</div>
+            <div className="tv-chips">{tallas.map(t=>{ const n = cart[p.id+'|'+t]||0; return <button key={t} className={`tv-chip ${n?'sel':''}`} disabled={n>=hay(p,t)} onClick={()=>sumar(p,t,1)}>{etiquetaTalla(t)}<small>{hay(p,t)>0 ? 'hay '+(hay(p,t)-n) : 'apartada'}{apart(p,t)>0 && hay(p,t)>0 ? ' (+'+apart(p,t)+' apart.)' : ''}</small>{n>0 && <span className="tv-n">{n}</span>}</button>; })}</div>
           </div>; })}
         {lista.length===0 && <div className="tv-vacio" style={{gridColumn:'1/-1'}}>Nada coincide con “{q}”.</div>}
       </div>}
