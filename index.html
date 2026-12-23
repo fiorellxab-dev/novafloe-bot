@@ -1684,6 +1684,12 @@ function PedidoEmpaque({g, productos, onMarcar, onRevisado, onEnvioPagado, onQui
           <div className="f"><span>Correo</span><span>{b.envio_email || <em style={{color:'#B07820'}}>Sin correo</em>}</span></div>
           {!b.envio_email && !esRecoge && !/monter[ií]a/i.test(b.envio_ciudad||'') && <div className="pk-falta" style={{marginTop:6,fontSize:16}}>Sin correo: la guía sale con el correo de la tienda (no hace falta pedírselo).</div>}
         </div>
+      ) : (b.envio_nombre||b.envio_telefono||b.envio_email||b.envio_ciudad||b.envio_cedula) ? ( /* envio-parcial-22dic */
+        <div className="pk-envio">
+          <div className="t">Datos que ya mandó (le falta {[!b.envio_nombre&&'el nombre',!b.envio_telefono&&'el teléfono','la dirección',!b.envio_ciudad&&'la ciudad'].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' y $1')})</div>
+          {[['Nombre',b.envio_nombre],['Cédula',b.envio_cedula],['Teléfono',b.envio_telefono],['Ciudad',b.envio_ciudad],['Correo',b.envio_email]].filter(x=>x[1]).map(x=><div key={x[0]} className="f"><span>{x[0]}</span><span>{x[1]}</span></div>)}
+          <div className="f"><span>Dirección</span><span><em style={{color:'#B07820'}}>Falta</em></span></div>
+        </div>
       ) : <div className="pk-falta">Todavía no mandó los datos de envío.</div>}
       {g.filas.some(f=>f.skydropx_compra==='ok') && (()=>{ const f = g.filas.find(x=>x.skydropx_compra==='ok'); return <div className="pk-falta" style={{marginTop:10,background:'#E8F3EC',color:'#2F6B4C'}}>🧾 <b>Guía comprada</b>{f.skydropx_transportadora ? ' ('+f.skydropx_transportadora.charAt(0).toUpperCase()+f.skydropx_transportadora.slice(1)+')' : ''}{f.skydropx_guia ? <> · N.º <b>{f.skydropx_guia}</b></> : ''}{f.skydropx_costo ? ' · $'+Number(f.skydropx_costo).toLocaleString('es-CO') : ''}</div>; })()}
       {g.filas.some(f=>f.skydropx_compra==='en_curso') && <div className="pk-falta" style={{marginTop:10}}>⏳ Comprando la guía… (si lleva así más de 10 minutos, revisa en Skydropx si se compró)</div>}
