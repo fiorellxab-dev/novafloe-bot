@@ -823,13 +823,21 @@ const DB = {
     if(error) throw error;
     return data;
   },
+  /* entregadas-29dic: qué guías ya entregó Coordinadora (el servidor las revisa cada 2 h). Con eso los avisos de un paquete que ya llegó se quitan solos. */
+  _ent: {}, _entAt: 0,
+  async entregadas(){
+    if(Date.now()-DB._entAt < 5*60000) return DB._ent;
+    try{ const {data,error} = await sb.rpc('nf_guias_entregadas'); if(!error && data){ const m = {}; data.forEach(g=>{ m[g.guia] = Date.parse(g.entregada_at); }); DB._ent = m; DB._entAt = Date.now(); } }catch(e){}
+    return DB._ent;
+  },
   async cargarPedidos(){
+    const ent = Promise.race([DB.entregadas(), new Promise(r=>setTimeout(r,4000))]);
     const desde = new Date(Date.now()-14*864e5).toISOString();
     const {data,error} = await sb.from('nf_pedidos').select('*').gte('created_at', desde).order('created_at',{ascending:false});
     if(error) throw error;
     /* guardar-prenda: lo guardado no tiene límite de tiempo, así que también se traen los guardados de hace más de 14 días */
     let viejos = []; try{ const g = await sb.from('nf_pedidos').select('*').or('notas.ilike.*[guardado 20*,notas.ilike.*[liberado 20*').in('estado',['pidiendo_datos_envio','listo_para_enviar']).lt('created_at', desde).order('created_at',{ascending:false}).limit(500); viejos = (g.data||[]).filter(x=>!['ok','contraentrega'].includes(x.skydropx_compra)); /* barrido-3dic: también los guardados viejos que ya se soltaron */ }catch(e){}
-    return (data||[]).concat(viejos);
+    await ent; return (data||[]).concat(viejos);
   },
   /* pedidos-viejos-29dic: la app solo cargaba 14 días y los pedidos pagados que nadie marcó como enviados desaparecían (caso Verónica Arriaga y Rosa).
      pedidosViejos = pagados hace más de 2 días, sin guía ni marca de enviado. Van APARTE de cargarPedidos a propósito: nunca entran en "Cobrar envíos" ni en las guías.
@@ -865,7 +873,8 @@ const DB = {
         nuevos.push(...(r.data||[])); } }));
       nuevos.forEach(m=>c.ms.set(m.id, m)); c.ms.forEach((m,k)=>{ if(Date.parse(m.created_at)<min) c.ms.delete(k); }); c.desde = ini;
       const por = {}; [...c.ms.values()].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).forEach(m=>{ (por[m.telefono] = por[m.telefono]||[]).push(m); });
-      const act = Object.keys(por).filter(k=>de[k]).map(k=>problemaDeClienta(de[k], por[k], ini)).filter(Boolean);
+      const ent = await DB.entregadas();
+      const act = Object.keys(por).filter(k=>de[k]).map(k=>problemaDeClienta(de[k], por[k], ini, ent)).filter(Boolean);
       const ids = act.flatMap(a=>a.ids), filas = {};
       for(let i=0;i<ids.length;i+=80){ const r = await sb.from('nf_pedidos').select(COLS_VIEJOS).in('id',ids.slice(i,i+80)); if(r.error) throw r.error; (r.data||[]).forEach(f=>{ filas[f.id] = f; }); }
       c.data = act.map(a=>({...a, filas:a.ids.map(id=>filas[id]).filter(Boolean)})).filter(a=>a.filas.length).sort((x,y)=>y.d-x.d); c.at = Date.now(); return c.data;
@@ -2512,7 +2521,7 @@ function partirAvisos(texto){
   for(const it of items){
     const m = it.match(/^🕐\s*([^—]+?)\s*—\s*([\s\S]*)$/);
     const hora = m ? m[1].trim() : '';
-    const partes = (m ? m[2] : it).split(/\s+·\s+/).map(s=>s.trim()).filter(Boolean);
+    const partes = (m ? m[2] : it).replace(/([.)])\s+(?=Cliente:)/,'$1 · ').replace(/(Cliente:\s*\(\d+\))\.\s+/,'$1 · ').split(/\s+·\s+/).map(s=>s.trim()).filter(Boolean);
     const a = {hora, titulo:'', nombre:'', tel:'', motivo:'', reclamo:false, dijo:'', otros:[], clave: it.slice(0,160)};
     partes.forEach((p,i)=>{
       let x;
@@ -2523,11 +2532,13 @@ function partirAvisos(texto){
       else if(i===0) a.titulo = p.replace(/^🙋\s*/,'');
       else a.otros.push(p);
     });
+    const pq = a.titulo.match(/^📦\s*([\s\S]*)$/u); /* aviso de un paquete: nombre de la clienta y qué pasó */
+    if(pq){ a.paquete = true; a.motivo = pq[1]; const q = pq[1].match(/^Escr[ií]bele tú a (.+?) \(/) || pq[1].match(/ de (?!estos)([^,(]+?) \(/); a.nombre = q ? q[1].trim() : 'Paquetes'; }
     out.push(a);
   }
   /* una tarjeta por clienta: se queda la más reciente (vienen de la más nueva a la más vieja) */
   const vistos = new Set(), res = [];
-  for(const a of out){ const k = a.tel || a.nombre || a.clave; if(vistos.has(k)){ const prev = res.find(r=>(r.tel||r.nombre||r.clave)===k); if(prev){ prev.veces=(prev.veces||1)+1; prev.claves.push(a.clave); } continue; } vistos.add(k); res.push({...a, veces:1, claves:[a.clave]}); }
+  for(const a of out){ const k = a.tel || (a.paquete ? a.clave : a.nombre) || a.clave; if(vistos.has(k)){ const prev = res.find(r=>(r.tel||(r.paquete ? r.clave : r.nombre)||r.clave)===k); if(prev){ prev.veces=(prev.veces||1)+1; prev.claves.push(a.clave); } continue; } vistos.add(k); res.push({...a, veces:1, claves:[a.clave]}); }
   return res;
 }
 /* pedidos-simples (25-nov): en la pestaña Avisos salen los pedidos que necesitan a la jefa: pagos por confirmar, pagos para
@@ -2554,7 +2565,7 @@ function tipoProblema(texto){
   return '';
 }
 /* ped y ms vienen del más viejo al más nuevo. Devuelve el problema que sigue abierto, o null. */
-function problemaDeClienta(ped, ms, ahora){
+function problemaDeClienta(ped, ms, ahora, ent){
   const H = 36e5; let act = null, veces = 0;
   for(const m of ms){
     const d = Date.parse(m.created_at);
@@ -2572,11 +2583,15 @@ function problemaDeClienta(ped, ms, ahora){
   if(!act || ahora-act.ult > (act.k==='pregunta' && veces>1 ? 21 : PROB[act.k].dias)*864e5) return null; /* la que preguntó varias veces no se olvida */
   if(['nollego','pregunta'].includes(act.k)){ /* después de su mensaje se le compró la guía o la marcaron como enviada */
     const u = act.u; if(u.skydropx_guia && u.skydropx_comprada_at && Date.parse(u.skydropx_comprada_at) > act.d) return null;
-    if(u.skydropx_compra==='contraentrega' && Date.parse(u.updated_at||u.created_at) > act.d) return null; }
+    if(u.skydropx_compra==='contraentrega' && Date.parse(u.updated_at||u.created_at) > act.d) return null;
+    /* entregadas-29dic: el paquete le llegó DESPUÉS de su último reclamo. Si reclama y figuraba entregado de antes, o le falta otro paquete, el aviso se queda. */
+    if(ent && u.skydropx_guia && ent[u.skydropx_guia] >= act.ult && !ped.some(p=>p.skydropx_guia && !ent[p.skydropx_guia] && ahora-Date.parse(p.skydropx_comprada_at||p.created_at) < 15*864e5)) return null; }
   const t0 = Date.parse(act.u.created_at); /* las prendas de esa misma compra */
   return {tel:act.u.cliente_telefono, k:act.k, d:act.d, ult:act.ult, dijo:act.dijo, veces, ids:ped.filter(p=>Math.abs(Date.parse(p.created_at)-t0) < 6*H).map(p=>p.id)};
 }
 const esParado = p => /^ENV[IÍ]O SIN COBRAR/i.test(p.nota_jefa||'');
+/* nota-ya-paso (29-dic): si el paquete ya llegó o la jefa lo marcó como entregado, la nota ya no hace falta. Un reclamo, un cambio o plata pendiente sí se queda. */
+const notaYaPaso = p => (p.skydropx_compra==='contraentrega' || !!(p.skydropx_guia && DB._ent[p.skydropx_guia])) && !/reclam|pidi[oó] cambio|devol|reembols|plata|confirma que no/i.test(p.nota_jefa||'');
 const yaSalioP = p => !!p.skydropx_guia || ['ok','contraentrega'].includes(p.skydropx_compra);
 const diasDe = ms => Math.max(0, Math.round((Date.parse(diaCol(Date.now()))-Date.parse(diaCol(ms)))/864e5));
 const haceDias = n => n===0 ? 'hoy' : n===1 ? 'ayer' : 'hace '+n+' días';
@@ -2591,7 +2606,7 @@ function seccionesAvisoPedidos(ps){
   const espera = tomar(vivos.filter(p=>p.estado==='pendiente_confirmacion_humana'));
   const revisar = tomar(vivos.filter(p=>/^REVISAR:/.test(p.notas||'')));
   const parados = tomar(vivos.filter(p=>esParado(p) && !yaSalioP(p) && p.estado==='listo_para_enviar')).sort((a,b)=>inicioG(a.filas)-inicioG(b.filas));
-  const aviso = tomar(vivos.filter(p=>p.nota_jefa && !esParado(p)));
+  const aviso = tomar(vivos.filter(p=>p.nota_jefa && !esParado(p) && !notaYaPaso(p)));
   return {espera, revisar, aviso, parados, n: espera.length + revisar.length + aviso.length};
 }
 function resumenPrendas(filas, productos){ return filas.map(f=>{ const p = productos.find(x=>x.id===f.producto_id); return (p ? p.nombre : f.producto_nombre||'Jean').trim()+' t'+f.talla+(Number(f.cantidad)>1?' x'+f.cantidad:''); }).join(' + '); }
@@ -2664,7 +2679,7 @@ function AvisosPedidos({productos, onN, onProb, onAtendida}){
   </div>;
 }
 function etiquetaAviso(a){ const s = sinTildes(a.motivo+' '+a.titulo+' '+a.dijo);
-  return a.reclamo ? ['🚨','Está reclamando'] : /por mayor|al mayor|mayorista|6 o mas/.test(s) ? ['🛍️','Quiere comprar al por mayor'] : /cambi/.test(s) ? ['🔁','Quiere cambiar algo'] : /comprobante|pago|nequi|transfer/.test(s) ? ['💵','Tema de un pago'] : /envio|guia|domicilio/.test(s) ? ['🚚','Pregunta por un envío'] : a.nombre||a.tel ? ['🙋','Pide hablar con una persona'] : ['⚠️', a.titulo||'Aviso']; }
+  return a.paquete ? ['📦', /^Coordinadora no ha recogido/.test(a.motivo) ? 'No lo han recogido' : /^Escr/.test(a.motivo) ? 'Escríbele tú' : 'Novedad con el envío'] : /^📷/u.test(a.titulo) ? ['📷','Mandó una foto sin revisar'] : /^PAGO TARD/i.test(a.titulo) ? ['💵','Pagó tarde: revisa el pago'] : a.reclamo ? ['🚨','Está reclamando'] : /por mayor|al mayor|mayorista|6 o mas/.test(s) ? ['🛍️','Quiere comprar al por mayor'] : /cambi/.test(s) ? ['🔁','Quiere cambiar algo'] : /comprobante|pago|nequi|transfer/.test(s) ? ['💵','Tema de un pago'] : /envio|guia|domicilio/.test(s) ? ['🚚','Pregunta por un envío'] : a.nombre||a.tel ? ['🙋','Pide hablar con una persona'] : ['⚠️', a.titulo||'Aviso']; }
 function AvisosClientas({texto, quitados, onQuitar, onQuitarTodos, completo, sinTels}){
   const [verTodos, setVerTodos] = useState(false);
   const yaArriba = new Set((sinTels||[]).map(x=>String(x).split('@')[0]));
@@ -2675,7 +2690,7 @@ function AvisosClientas({texto, quitados, onQuitar, onQuitarTodos, completo, sin
   return (
     <div className="avisos-box">
       <div className="avisos-head">
-        <b>🙋 {lista.length===1 ? '1 clienta necesita' : lista.length+' clientas necesitan'} a una persona</b>
+        <b>🙋 {lista.length===1 ? '1 aviso por atender' : lista.length+' avisos por atender'}</b>
         <button className="avisos-todos" onClick={()=>onQuitarTodos(lista.flatMap(a=>a.claves))}>Ya las atendí todas</button>
       </div>
       {mostrar.map(a=>(
@@ -3801,6 +3816,7 @@ function App(){
   const [quitadas, setQuitadas] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('nf_alertas_quitadas')||'{}'); }catch(e){ return {}; } });
   const guardarQuitadas = q => { setQuitadas(q); try{ localStorage.setItem('nf_alertas_quitadas', JSON.stringify(q)); }catch(e){} };
   /* pestaña-avisos */ const avisosTexto = alertaEnt && alertaEnt.alerta_entrega && quitadas.ent!==alertaEnt.alerta_entrega ? alertaEnt.alerta_entrega : ''; const invPend = !!(alertaEnt && alertaEnt.alerta_inventario && quitadas.inv!==alertaEnt.alerta_inventario); const nAvisos = (avisosTexto ? partirAvisos(avisosTexto).filter(a=>!a.claves.some(c=>(quitadas.avisos||[]).includes(c)) && !telsProb.some(x=>x.split('@')[0]===String(a.tel).split('@')[0])).length : 0) + (invPend?1:0) + pedAvisos; /* pedidos-simples */
+  const quitarAvisos = cl => { guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)}); sb.rpc('nf_avisos_listo',{p_claves:cl.map(x=>x.replace(/[\uD800-\uDBFF]$/,''))}).then(()=>{},()=>{}); }; /* listo-para-todos (29-dic): se quita también en los otros celulares */
   const quienEspera = txt => String(txt||'').replace(/s+y d+ más.?$/,'').split(/,s*/).map(x=>x.replace(/s*(hace[^)]*)s*$/,'').trim()).filter(Boolean);
   const esperanNuevas = alertaEnt && alertaEnt.alerta_sin_respuesta ? String(alertaEnt.alerta_sin_respuesta).split(/,s*/).filter(p=>{ const n = p.replace(/s+y d+ más.?$/,'').replace(/s*(hace[^)]*)s*$/,'').trim(); return n && !(quitadas.resp||[]).includes(n); }) : [];
   useEffect(()=>{ let vivo = true; const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const {data} = await sb.from('nf_bot_estado').select('alerta_entrega,alerta_entrega_at,alerta_sin_respuesta,alerta_sin_respuesta_at,alerta_inventario,alerta_inventario_at').eq('id',1).single(); if(vivo) setAlertaEnt(data && (data.alerta_entrega || data.alerta_sin_respuesta || data.alerta_inventario) ? data : null); }catch(e){} }; f(); const t = setInterval(f, 45000); const v = ()=>{ if(document.visibilityState==='visible') f(); }; document.addEventListener('visibilitychange', v); return ()=>{ vivo = false; clearInterval(t); document.removeEventListener('visibilitychange', v); }; },[]);
@@ -3919,9 +3935,9 @@ function App(){
       </div>
 
       {view==='tienda' ? <TiendaView productos={prods} onCambio={()=>{ escrituraRef.current = Date.now(); DB.cargar().then(setProds).catch(()=>{}); }}/> : view==='pedidos' ? <PedidosView productos={prods}/> : view==='avisos' ? <div className="avisos-pag">
-          <AvisosPedidos productos={prods} onN={setPedAvisos} onProb={setTelsProb} onAtendida={tel=>{ const cl = partirAvisos(avisosTexto).filter(a=>a.tel && String(a.tel).split('@')[0]===String(tel).split('@')[0]).flatMap(a=>a.claves); if(cl.length) guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)}); }}/>{/* pedidos-simples */}
+          <AvisosPedidos productos={prods} onN={setPedAvisos} onProb={setTelsProb} onAtendida={tel=>{ const cl = partirAvisos(avisosTexto).filter(a=>a.tel && String(a.tel).split('@')[0]===String(tel).split('@')[0]).flatMap(a=>a.claves); if(cl.length) quitarAvisos(cl); }}/>{/* pedidos-simples */}
           {invPend && <div className="aviso-card" style={{borderLeftColor:'#5B7FD6'}}><div className="aviso-top"><span className="aviso-nombre">📦 Revisar inventario</span></div><div className="aviso-motivo">{alertaEnt.alerta_inventario}</div><div className="aviso-btns"><button className="aviso-btn" onClick={()=>guardarQuitadas({...quitadas, inv:alertaEnt.alerta_inventario})}>✓ Listo</button></div></div>}
-          {avisosTexto && <AvisosClientas texto={avisosTexto} completo sinTels={telsProb} quitados={quitadas.avisos||[]} onQuitar={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})} onQuitarTodos={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})}/>}
+          {avisosTexto && <AvisosClientas texto={avisosTexto} completo sinTels={telsProb} quitados={quitadas.avisos||[]} onQuitar={quitarAvisos} onQuitarTodos={quitarAvisos}/>}
           {nAvisos===0 && <div className="avisos-vacio">✅ No hay avisos pendientes.<br/><span>Aquí salen las clientas que necesitan a una persona (reclamos, pagos, piden asesora), los pagos por confirmar o verificar, los pedidos con aviso y lo que haya que revisar del inventario.</span></div>}
         </div> : view==='chats' ? <ChatsView onPend={setChatsPend}/> : view==='citas' ? <CitasView/> : view==='historial' ? <HistorialView productos={prods} filtro={histProd} setFiltro={setHistProd}/> : view==='cuentas' ? <CuentasView/> : view==='clientas' ? <ClientasView/> : view==='ajustes' ? <AjustesView prods={prods} onTallas={()=>setTallasVer(v=>v+1)}/> : <>
 
