@@ -607,6 +607,18 @@ body{font-family:var(--body);background:var(--mist);color:var(--night);min-heigh
 /* avisos-ordenados (24-nov) */
 .avisos-pag{padding:14px 1.25rem 40px;max-width:860px;}
 .avisos-pag .avisos-box{background:none;border:none;padding:0;}
+.prob-h{font-size:24px;font-weight:800;color:#2B1F30;margin:4px 0 12px;} /* avisos-problemas-29dic */
+.prob-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-bottom:16px;}
+.prob-tile{display:flex;flex-direction:column;justify-content:flex-start;border:2px solid var(--c);background:#fff;border-radius:14px;padding:12px;text-align:left;font-family:var(--body);cursor:pointer;color:var(--c);}
+.prob-tile b{display:block;font-size:30px;line-height:1.1;font-weight:800;} .prob-tile span{font-size:15px;font-weight:700;line-height:1.25;display:block;margin-top:2px;}
+.prob-tile.on{background:var(--c);color:#fff;}
+.prob-card{background:#fff;border:1px solid #E6DCE9;border-left:7px solid var(--c);border-radius:14px;padding:14px 16px;margin-bottom:12px;}
+.prob-que{font-size:19px;font-weight:800;color:var(--c);line-height:1.25;} .prob-nom{font-size:21px;font-weight:800;color:#2B1F30;margin-top:4px;overflow-wrap:anywhere;}
+.prob-dijo{font-size:17px;color:#2B1F30;background:#F7F3F8;border-radius:10px;padding:10px 12px;margin-top:8px;line-height:1.4;overflow-wrap:anywhere;} .prob-dijo span{display:block;font-size:14px;color:#6B5B73;font-weight:700;margin-top:4px;}
+.prob-ped{font-size:15px;color:#5B4B63;margin-top:8px;line-height:1.45;} .prob-nota{font-size:15px;background:#FBF0D8;color:#6B4708;border-radius:10px;padding:8px 12px;margin-top:8px;line-height:1.4;} .prob-nota a{color:inherit;font-weight:700;}
+.prob-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;} .prob-btn{border:1.5px solid #D9C9DE;background:#fff;color:#2B1F30;border-radius:999px;padding:11px 16px;font-family:var(--body);font-size:16px;font-weight:700;cursor:pointer;}
+.prob-btn.prim{background:#2B1F30;border-color:#2B1F30;color:#fff;} .prob-btn.suave{border-color:transparent;text-decoration:underline;padding:11px 8px;}
+.aviso-grande{font-size:18px;font-weight:800;color:#2B1F30;margin-top:4px;}
 .avisos-vacio{background:#F2FAF4;border:1px solid #CDE8D4;border-radius:14px;padding:18px;font-size:17px;font-weight:700;color:#2B5A38;}
 .avisos-vacio span{font-size:14px;font-weight:500;color:#5E7A66;}
 .avisos-box{background:#FFF6F4;border-bottom:1px solid #F1D5D0;padding:12px 1.25rem 14px;}
@@ -826,6 +838,30 @@ const DB = {
     const fs = filtrosBusca(q, ['envio_nombre','cliente_nombre','envio_ciudad'], ['cliente_telefono','envio_telefono','telefono_real']); if(!fs.length) return [];
     const {data,error} = await fs.reduce((c,f)=>c.or(f), sb.from('nf_pedidos').select(COLS_VIEJOS).in('estado',['listo_para_enviar','pidiendo_datos_envio','pendiente_confirmacion_humana'])).not('cliente_telefono','like','573990000%').not('cliente_telefono','like','WB.573990000%').order('created_at',{ascending:false}).limit(200);
     if(error) throw error; return data||[];
+  },
+  /* avisos-problemas-29dic: qué reclamó cada clienta que ya pagó (últimos 21 días). La primera vez lee los chats; después solo los mensajes nuevos. */
+  async problemas(forzar){
+    const c = DB._prob || (DB._prob = {at:0, desde:0, ms:new Map(), data:[]});
+    if(c.corriendo) return c.corriendo;
+    if(!forzar && c.at && Date.now()-c.at < 5*60000) return c.data;
+    c.corriendo = (async()=>{
+      const ini = Date.now(), min = ini-21*864e5;
+      const {data:ps,error} = await leerTodo(()=>sb.from('nf_pedidos').select('id,cliente_telefono,created_at,updated_at,skydropx_guia,skydropx_compra,skydropx_comprada_at').in('estado',['listo_para_enviar','pidiendo_datos_envio']).gte('created_at',new Date(ini-35*864e5).toISOString()).not('cliente_telefono','like','573990000%').not('cliente_telefono','like','WB.573990000%').order('created_at',{ascending:true}).order('id',{ascending:true}));
+      if(error) throw error;
+      const de = {}; (ps||[]).forEach(p=>{ if(p.cliente_telefono) (de[p.cliente_telefono] = de[p.cliente_telefono]||[]).push(p); });
+      const tels = Object.keys(de), lotes = []; for(let i=0;i<tels.length;i+=40) lotes.push(tels.slice(i,i+40));
+      const desde = new Date(c.desde ? c.desde-120000 : min).toISOString(); let ix = 0; const nuevos = [];
+      await Promise.all([1,2,3].map(async()=>{ while(ix<lotes.length){ const l = lotes[ix++];
+        const r = await leerTodo(()=>sb.from('nf_conversaciones').select('id,telefono,rol,contenido,created_at').in('telefono',l).gte('created_at',desde).or('and(rol.eq.user,contenido.imatch."'+RX_CAND+'"),autor.eq.asesora').order('created_at',{ascending:true}).order('id',{ascending:true}));
+        nuevos.push(...(r.data||[])); } }));
+      nuevos.forEach(m=>c.ms.set(m.id, m)); c.ms.forEach((m,k)=>{ if(Date.parse(m.created_at)<min) c.ms.delete(k); }); c.desde = ini;
+      const por = {}; [...c.ms.values()].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).forEach(m=>{ (por[m.telefono] = por[m.telefono]||[]).push(m); });
+      const act = Object.keys(por).filter(k=>de[k]).map(k=>problemaDeClienta(de[k], por[k], ini)).filter(Boolean);
+      const ids = act.flatMap(a=>a.ids), filas = {};
+      for(let i=0;i<ids.length;i+=80){ const r = await sb.from('nf_pedidos').select(COLS_VIEJOS).in('id',ids.slice(i,i+80)); if(r.error) throw r.error; (r.data||[]).forEach(f=>{ filas[f.id] = f; }); }
+      c.data = act.map(a=>({...a, filas:a.ids.map(id=>filas[id]).filter(Boolean)})).filter(a=>a.filas.length).sort((x,y)=>y.d-x.d); c.at = Date.now(); return c.data;
+    })().finally(()=>{ c.corriendo = null; });
+    return c.corriendo;
   },
   async chatsResumen(h){
     const {data,error} = await sb.rpc('nf_chats_resumen',{p_horas:h||72});
@@ -2487,37 +2523,143 @@ function partirAvisos(texto){
 }
 /* pedidos-simples (25-nov): en la pestaña Avisos salen los pedidos que necesitan a la jefa: pagos por confirmar, pagos para
    verificar en el banco (REVISAR) y pedidos con aviso. Con las mismas tarjetas y botones de Pedidos (y los comprobantes). */
+/* avisos-problemas-29dic: clasificador probado con los chats de 636 clientas reales. Si se cambia una palabra, volver a probar. */
+const RX_CAND = 'lleg|devol|devuel|devuél|regres|reembols|plata|dinero|falt|incomplet|cambi|env[ií]|gu[ií]a|mand|entreg|pedido|esperando|sali|sale|despach|equivoc|rot[oa]|manchad|dañad|qued|cancel|d[ií]as|semana|dicen|d[oó]nde est|recib|recog|reclam|encant|estado|raz[oó]n|respuesta|reporte|no era|no es ';
+const PROB = {
+  plata:{ic:'💸', tit:'Quiere que le devuelvan la plata', corto:'Quiere su plata', color:'#B3261E', dias:21, p:5},
+  nollego:{ic:'📦', tit:'Dice que no le ha llegado o que no se lo han enviado', corto:'No le ha llegado', color:'#C2410C', dias:21, p:4},
+  mal:{ic:'👖', tit:'Le llegó mal o incompleto', corto:'Le llegó mal', color:'#9A3412', dias:21, p:3},
+  cambio:{ic:'🔁', tit:'Quiere cambiar algo de su pedido', corto:'Quiere cambiar algo', color:'#6D4AA0', dias:7, p:2},
+  pregunta:{ic:'❓', tit:'Pregunta por su pedido', corto:'Pregunta por su pedido', color:'#2F5FA8', dias:7, p:1}
+};
+const limpiaMsg = x => String(x||'').replace(/\[El cliente est[aá] respondiendo a este mensaje que le enviaste: "[\s\S]*?"\]/gi,' ').replace(/^\s*\[Nota de voz transcrita\]\s*/i,'').replace(/^\s*\[escrito [^\]]*\]\s*/i,'').replace(/\s+/g,' ').trim();
+function tipoProblema(texto){
+  const s = sinTildes(texto); if(!s || s.length>600 || /generando el comprobante de venta|numero de guia es/.test(s)) return '';
+  const tienda = /(nuev[ao]s?|coleccion|mercancia|disponible|ensortad|instagram|publicaci|aun no han subido)/.test(s) && !/mi (pedido|jean|pantalon|paquete)/.test(s); /* pregunta por mercancía nueva, no por su pedido */
+  if(/(devuelv|devolver|devolucion|reembols|me regres)/.test(s) && !/(por otra talla|otra talla|cambio de talla|en caso (de )?que|si lo devuelven|si quieren lo devuelven|puedo devolver|hacen devolucion|hacer devolucion)/.test(s)) return 'plata';
+  if(/\b(quiero|deseo|quisiera|voy a|puedo) cancelar(lo)?\b/.test(s) && /(pedido|compra|lo)\b/.test(s) && !/(manana|nequi|transfer|efectivo)/.test(s)) return 'plata';
+  if(/(incomplet|no me llego complet|me (hizo |hace )?falt(o|a) (un|una|el|la|1|uno)\b|solo me (llego|llegaron|enviaron|mandaron)|me enviaron solo|(llego|llegaron|vino) (mal|rot[oa]|manchad|danad|equivocad|otr[oa])|me (mandaron|enviaron) (otr[oa]|el que no|equivocad)|no (era|es) (el|la) que (pedi|compre)|pero no llego|llegaron \d)/.test(s) && !/valor del envio/.test(s)) return 'mal';
+  if(!tienda && /((no|nunca|ni|nada que|tampoco) (me |nos |se me )?(lo |la |los |las )?(a |ha |han |an )?(llega|llego|llegado|llegoo+|entregan|entregaron|entregado|envian|enviaron|enviado|enviaro|envia|mandan|mandaron|mandado|manda|despach\w*)\b|(aun|todavia) no (me |se me |se |nos )?(ha |han |a |vas a |hizo |sale|lo )?.{0,12}(lleg|envi|mand|entreg|sale|realizad|dicen)|sigo esperando|ya (va|van|pasaron|han pasado).{0,12}(dias|semana)|no aparece mi pedido|que paso con mi (pedido|jean|pantalon|envio|paquete)|no se donde esta|(tenia|debia|deberia|debio)( que)? (haber )?lleg)/.test(s) && !/(lleg\w* .{0,12}(correo|mensaje|foto|codigo|link|informacion)|nada al correo|aqui no lleg|no me lo entregan si|mandaron (foto|la foto|el numero|numero)|enviado (el comprobante|foto))/.test(s)) return 'nollego';
+  if(/(quiero|quisiera|puedo|puede|pueden|podria|podemos|gustaria|necesito|hacer|para|posible|posibilidad|quiere).{0,30}\bcambi(ar|o|arlo|arla|en)\b|me quedo (muy |un poco |super )?(grande|pequen|apretad|ancho|larg|cort)|me quedaron (muy )?(grande|pequen)/.test(s)) return 'cambio';
+  if(!tienda && /((cuando|como|donde|que hora|estado|informacion|saber|sabes|razon).{0,40}(mi (pedido|envio|paquete|jean|pantalon|compra)|me (llega|envian|mandan|lo envian|lo mandan)|sale)|(la|mi|numero de|una) guia\b(?! de tallas?)|ya (salio|enviaron|mandaron|despacharon)|(salio|enviaron|despacharon|enviado) (mi|el) (pedido|envio)|no (tengo|me dan) (ningun )?(reporte|respuesta|razon))/.test(s)) return 'pregunta';
+  return '';
+}
+/* ped y ms vienen del más viejo al más nuevo. Devuelve el problema que sigue abierto, o null. */
+function problemaDeClienta(ped, ms, ahora){
+  const H = 36e5; let act = null, veces = 0;
+  for(const m of ms){
+    const d = Date.parse(m.created_at);
+    if(m.rol!=='user'){ act = null; veces = 0; continue; } /* la asesora le contestó desde la app: atendida */
+    const x = limpiaMsg(m.contenido), s = sinTildes(x); const k = tipoProblema(x);
+    const antes = ped.filter(p=>Date.parse(p.created_at) < d-2*H); if(!antes.length) continue; const u = antes[antes.length-1];
+    if(/(ya (me |lo |la |los |las )?(llego|llegaron|recib|recog|reclam|tengo)|me llego (el |mi |hoy|bien|perfect|hermos)|me llegaron (bell|hoy|bien)|recibi (mi|el|los)|me encant|quedo (hermos|divin|perfect|bell)|me quedo (hermos|divin|perfect|bell|bien))/.test(s) && !/no (me )?(ha |a )?lleg/.test(s) && !['mal','plata','cambio'].includes(k)){ if(act && !['mal','plata'].includes(act.k)){ act = null; veces = 0; } continue; }
+    if(!k) continue;
+    const tras = d-Date.parse(u.created_at);
+    if(k==='pregunta' && (tras < 20*H || u.skydropx_guia)) continue;
+    if(k==='nollego' && tras < 20*H && !/no me (ha |a )?lleg/.test(s)) continue;
+    veces++; if(!act || PROB[k].p >= PROB[act.k].p || d-act.d > 96*H) act = {k, d, dijo:x, u};
+    act.ult = d;
+  }
+  if(!act || ahora-act.ult > (act.k==='pregunta' && veces>1 ? 21 : PROB[act.k].dias)*864e5) return null; /* la que preguntó varias veces no se olvida */
+  if(['nollego','pregunta'].includes(act.k)){ /* después de su mensaje se le compró la guía o la marcaron como enviada */
+    const u = act.u; if(u.skydropx_guia && u.skydropx_comprada_at && Date.parse(u.skydropx_comprada_at) > act.d) return null;
+    if(u.skydropx_compra==='contraentrega' && Date.parse(u.updated_at||u.created_at) > act.d) return null; }
+  const t0 = Date.parse(act.u.created_at); /* las prendas de esa misma compra */
+  return {tel:act.u.cliente_telefono, k:act.k, d:act.d, ult:act.ult, dijo:act.dijo, veces, ids:ped.filter(p=>Math.abs(Date.parse(p.created_at)-t0) < 6*H).map(p=>p.id)};
+}
+const esParado = p => /^ENV[IÍ]O SIN COBRAR/i.test(p.nota_jefa||'');
+const yaSalioP = p => !!p.skydropx_guia || ['ok','contraentrega'].includes(p.skydropx_compra);
+const diasDe = ms => Math.max(0, Math.round((Date.parse(diaCol(Date.now()))-Date.parse(diaCol(ms)))/864e5));
+const haceDias = n => n===0 ? 'hoy' : n===1 ? 'ayer' : 'hace '+n+' días';
+const inicioG = filas => Math.min(...filas.map(f=>Date.parse(f.created_at)));
+const probOcultas = () => { try{ return JSON.parse(localStorage.getItem('nf_prob_ocultas')||'{}'); }catch(e){ return {}; } };
+const probVivas = lista => { const o = probOcultas(); return (lista||[]).filter(a=>!(o[a.tel] >= a.ult)); };
+/* el número de la pestaña: problemas + pagos por revisar + otros avisos + envíos parados hace 1 día o más */
+function cuentaAvisos(sec, probs){ const con = new Set(probs.map(a=>a.tel)); return probs.length + sec.n + sec.parados.filter(g=>!con.has(g.base.cliente_telefono) && Date.now()-inicioG(g.filas) >= 864e5).length; }
 function seccionesAvisoPedidos(ps){
   const vivos = (ps||[]).filter(p=>p.estado!=='cancelado'); const usados = new Set();
   const tomar = arr => { const g = agruparPedidos(arr.filter(p=>!usados.has(p.id))); g.forEach(x=>x.filas.forEach(f=>usados.add(f.id))); return g; };
   const espera = tomar(vivos.filter(p=>p.estado==='pendiente_confirmacion_humana'));
   const revisar = tomar(vivos.filter(p=>/^REVISAR:/.test(p.notas||'')));
-  const aviso = tomar(vivos.filter(p=>p.nota_jefa));
-  return {espera, revisar, aviso, n: espera.length + revisar.length + aviso.length};
+  const parados = tomar(vivos.filter(p=>esParado(p) && !yaSalioP(p) && p.estado==='listo_para_enviar')).sort((a,b)=>inicioG(a.filas)-inicioG(b.filas));
+  const aviso = tomar(vivos.filter(p=>p.nota_jefa && !esParado(p)));
+  return {espera, revisar, aviso, parados, n: espera.length + revisar.length + aviso.length};
 }
-function AvisosPedidos({productos, onN}){
+function resumenPrendas(filas, productos){ return filas.map(f=>{ const p = productos.find(x=>x.id===f.producto_id); return (p ? p.nombre : f.producto_nombre||'Jean').trim()+' t'+f.talla+(Number(f.cantidad)>1?' x'+f.cantidad:''); }).join(' + '); }
+function TarjetaProblema({filas, k, dijo, cuando, veces, productos, onSalio, onOcultar, children}){
+  const [ver, setVer] = useState(false);
+  const f = filas[0], p = PROB[k] || {ic:'🚚', tit:'El envío está parado', color:'#8A5A00'};
+  const nom = String(f.envio_nombre||f.cliente_nombre||'Clienta').trim(), n = diasDe(inicioG(filas));
+  const guia = (filas.find(x=>x.skydropx_guia)||{}).skydropx_guia, parado = filas.some(x=>esParado(x) && !yaSalioP(x));
+  const costo = ((filas.find(esParado)||{}).nota_jefa||'').match(/cuesta (\$[\d.,]+\d)/);
+  const recoge = /^Recoge en tienda/i.test(f.envio_direccion||''); const num = numeroReal({telefono:f.cliente_telefono, telefono_real:f.telefono_real});
+  return <div className="prob-card" style={{'--c':p.color}}>
+    <div className="prob-que">{p.ic} {p.tit}</div>
+    <div className="prob-nom">{nom}</div>
+    {dijo && <div className="prob-dijo">«{dijo.length>220 ? dijo.slice(0,220)+'…' : dijo}»<span>{cuando}{veces>1 ? ' · ha escrito '+veces+' veces' : ''}</span></div>}
+    <div className="prob-ped">{resumenPrendas(filas, productos)}<br/>Pagó {haceDias(n)} · {recoge ? 'Recoge en tienda' : (f.envio_ciudad||'Sin ciudad')}{num ? ' · '+telBonito(num) : ''}</div>
+    {parado && <div className="prob-nota">🚚 {k ? 'Su envío está parado: ' : ''}{costo ? 'Coordinadora cobra '+costo[1]+'. ' : 'Coordinadora no lo pudo cotizar. '}Falta cotizarlo con otra transportadora.</div>}
+    {guia && <div className="prob-nota">🧾 Ya tiene guía <b style={{userSelect:'all'}}>{guia}</b>. <a href={'https://coordinadora.com/rastreo/rastreo-de-guia/detalle-de-rastreo-de-guia/?guia='+encodeURIComponent(guia)} target="_blank" rel="noopener noreferrer">Ver dónde va</a></div>}
+    <div className="prob-btns">
+      <button className="prob-btn prim" onClick={()=>abrirChatDe(f.cliente_telefono, nom)}>💬 Responderle</button>
+      {onSalio && !filas.some(yaSalioP) && <button className="prob-btn" onClick={onSalio}>✅ Ya se envió o ya lo tiene</button>}
+      {onOcultar && <button className="prob-btn" onClick={onOcultar}>👍 Ya lo resolví</button>}
+      <button className="prob-btn suave" onClick={()=>setVer(v=>!v)}>{ver ? 'Cerrar pedido' : 'Ver pedido'}</button>
+    </div>
+    {ver && <div style={{marginTop:12}}>{children}</div>}
+  </div>;
+}
+function AvisosPedidos({productos, onN, onProb, onAtendida}){
   const [ps, setPs] = useState(null); const [fotos, setFotos] = useState({}); const [grande, setGrande] = useState(null);
+  const [prob, setProb] = useState(null); const [falloP, setFalloP] = useState(false); const [ver, setVer] = useState(''); const [tope, setTope] = useState(15); const [, setOc] = useState(0);
+  const cargarP = f => DB.problemas(f).then(x=>{ setProb(x); setFalloP(false); }).catch(()=>setFalloP(true));
+  useEffect(()=>{ cargarP(false); const t = setInterval(()=>{ if(document.visibilityState==='visible') cargarP(false); }, 60000); return ()=>clearInterval(t); },[]);
   const cargar = async ()=>{ try{ setPs(await DB.cargarPedidos()); }catch(e){} };
   useEffect(()=>{ cargar(); const t = setInterval(()=>{ if(document.visibilityState==='visible') cargar(); }, 20000); return ()=>clearInterval(t); },[]);
   const sec = seccionesAvisoPedidos(ps);
   const todas = [...sec.espera, ...sec.revisar, ...sec.aviso];
   const clv = todas.map(g=>g.id).join(',');
-  useEffect(()=>{ if(ps && onN) onN(sec.n); },[ps]);
+  const vivas = probVivas(prob), conProb = new Set(vivas.map(a=>a.tel)), parados = sec.parados.filter(g=>!conProb.has(g.base.cliente_telefono));
+  const nTotal = cuentaAvisos(sec, vivas);
+  useEffect(()=>{ if(ps && prob && onN) onN(nTotal); },[ps, prob, nTotal]);
+  const clvTel = vivas.map(a=>a.tel).join('|'); useEffect(()=>{ if(prob && onProb) onProb([...conProb]); },[clvTel, !prob]);
+  function ocultar(a){ const o = probOcultas(); o[a.tel] = a.ult; const lim = Date.now()-40*864e5; Object.keys(o).forEach(k=>{ if(o[k]<lim) delete o[k]; }); try{ localStorage.setItem('nf_prob_ocultas', JSON.stringify(o)); }catch(e){} setOc(x=>x+1); if(onAtendida) onAtendida(a.tel); toast('Listo. Si vuelve a reclamar, sale otra vez'); }
+  async function salio(filas, a){
+    const nom = String(filas[0].envio_nombre||filas[0].cliente_nombre||'esta clienta').trim();
+    if(!confirm('¿Estás segura de que '+nom+' YA TIENE su pedido, o que ya se lo enviaste?\n\nQueda marcado como enviado y sale de los avisos.')) return;
+    const {error} = await sb.from('nf_pedidos').update({skydropx_compra:'contraentrega', empacado:true}).in('id', filas.map(f=>f.id));
+    if(error){ toast('No se pudo guardar: '+error.message); return; } if(a) ocultar(a); toast('Listo: quedó como enviado'); cargar(); cargarP(true);
+  }
   useEffect(()=>{ if(!clv) return; let vivo = true; fotosDePagos(todas.flatMap(g=>g.filas)).then(x=>{ if(vivo) setFotos(x); }).catch(()=>{}); return ()=>{ vivo = false; }; },[clv]);
   async function cambiar(ids, cambios, msg){ const {error} = await sb.from('nf_pedidos').update(cambios).in('id', ids); if(error){ toast('No se pudo guardar: '+error.message); return; } toast(msg); cargar(); }
   async function revisado(g){ const filas = g.filas.filter(f=>/^REVISAR:/.test(f.notas||'')); try{ await Promise.all(filas.map(async f=>{ const r = await sb.from('nf_pedidos').update({notas:f.notas.replace(/^REVISAR:/,'REVISADO:')}).eq('id',f.id); if(r.error) throw r.error; })); toast('Listo, anotado como revisado'); cargar(); }catch(e){ toast('No se pudo guardar: '+e.message); } }
-  if(!ps || !sec.n) return null;
+  if(!ps) return null;
   const tarjetas = gs => gs.map(g=><PedidoEmpaque key={g.id} g={g} productos={productos} onMarcar={(g,v)=>cambiar(g.filas.map(f=>f.id),{empacado:v}, v?'Listo, pedido empacado':'Pedido devuelto a la lista')} onRevisado={revisado} onEnvioPagado={g=>cambiar(g.filas.map(f=>f.id),{envio_pagado:true},'Listo, envío pagado')} onQuitarAviso={g=>cambiar(g.filas.map(f=>f.id),{nota_jefa:null},'Listo, aviso quitado')} puedeSky={false} fotosCobro={fotos} onVerFoto={setGrande}/>);
+  const tipos = Object.keys(PROB).map(k=>[k, PROB[k].ic, PROB[k].corto, vivas.filter(a=>a.k===k).length, PROB[k].color]).concat([['parado','🚚','Envío parado',parados.length,'#8A5A00']]).filter(x=>x[3]>0);
+  const sel = tipos.some(x=>x[0]===ver) ? ver : ''; const listaP = vivas.filter(a=>!sel || a.k===sel).sort((a,b)=>PROB[b.k].p-PROB[a.k].p || b.ult-a.ult);
+  const cuando = d => { const n = diasDe(d); return n===0 ? 'Hoy' : n===1 ? 'Ayer' : 'Hace '+n+' días'; };
+  const todos = [...listaP.map(a=>({id:'p'+a.tel, el:<TarjetaProblema filas={a.filas} k={a.k} dijo={a.dijo} cuando={cuando(a.d)} veces={a.veces} productos={productos} onSalio={['nollego','pregunta'].includes(a.k) ? ()=>salio(a.filas,a) : null} onOcultar={()=>ocultar(a)}>{tarjetas(agruparPedidos(a.filas))}</TarjetaProblema>})),
+    ...(!sel || sel==='parado' ? parados : []).map(g=>({id:'e'+g.id, el:<TarjetaProblema filas={g.filas} k="" productos={productos} onSalio={()=>salio(g.filas)}>{tarjetas([g])}</TarjetaProblema>}))];
   return <div className="avisos-pedidos">
+    {!prob && !falloP && <div className="pk-nota" style={{margin:'0 0 12px'}}>Leyendo los chats de las clientas que ya pagaron…</div>}
+    {falloP && <div className="pk-nota" style={{margin:'0 0 12px',background:'#FDECEA'}}>No se pudieron leer los reclamos. Revisa el internet. <button className="avisos-todos" onClick={()=>cargarP(true)}>Intentar otra vez</button></div>}
+    {tipos.length>0 && <><div className="prob-h">🚨 Pedidos pagados con problema</div>
+      <div className="prob-tiles">{tipos.map(([k,ic,tx,n,c])=><button key={k} className={'prob-tile '+(sel===k?'on':'')} style={{'--c':c}} onClick={()=>{ setVer(sel===k?'':k); setTope(15); }}><b>{n}</b><span>{ic} {tx}</span></button>)}</div>
+      {sel && <button className="avisos-todos" style={{marginBottom:10}} onClick={()=>setVer('')}>Ver todos</button>}
+      {todos.slice(0,tope).map(x=><React.Fragment key={x.id}>{x.el}</React.Fragment>)}
+      {todos.length>tope && <button className="prob-btn" style={{width:'100%',marginBottom:18}} onClick={()=>setTope(tope+15)}>Ver más ({todos.length-tope})</button>}</>}
     {sec.espera.length>0 && <><div className="avp-tit">💰 Pagos por confirmar ({sec.espera.length})</div><div className="pk-nota">Estos pedidos <b>no se deben empacar todavía</b>: el pago se está revisando. Cuando se confirme, pasan solos a "Listo para enviar".</div>{tarjetas(sec.espera)}</>}
     {sec.revisar.length>0 && <><div className="avp-tit">🔎 Pagos para verificar en el banco ({sec.revisar.length})</div><div className="pk-nota">El bot los confirmó solo, pero algo se veía raro (monto distinto, comprobante que no se pudo leer o referencia repetida). Mira el comprobante, verifícalo en Nequi y toca <b>Ya lo revisé</b>.</div>{tarjetas(sec.revisar)}</>}
     {sec.aviso.length>0 && <><div className="avp-tit">⏸ Pedidos con aviso ({sec.aviso.length})</div><div className="pk-nota">Lee el aviso antes de despachar. Cuando se resuelva, toca <b>Ya lo resolví</b>.</div>{tarjetas(sec.aviso)}</>}
     {grande && <VisorFoto foto={grande} onClose={()=>setGrande(null)}/>}
   </div>;
 }
-function AvisosClientas({texto, quitados, onQuitar, onQuitarTodos, completo}){
+function etiquetaAviso(a){ const s = sinTildes(a.motivo+' '+a.titulo+' '+a.dijo);
+  return a.reclamo ? ['🚨','Está reclamando'] : /por mayor|al mayor|mayorista|6 o mas/.test(s) ? ['🛍️','Quiere comprar al por mayor'] : /cambi/.test(s) ? ['🔁','Quiere cambiar algo'] : /comprobante|pago|nequi|transfer/.test(s) ? ['💵','Tema de un pago'] : /envio|guia|domicilio/.test(s) ? ['🚚','Pregunta por un envío'] : a.nombre||a.tel ? ['🙋','Pide hablar con una persona'] : ['⚠️', a.titulo||'Aviso']; }
+function AvisosClientas({texto, quitados, onQuitar, onQuitarTodos, completo, sinTels}){
   const [verTodos, setVerTodos] = useState(false);
-  const lista = partirAvisos(texto).filter(a=>!a.claves.some(c=>quitados.includes(c)));
+  const yaArriba = new Set((sinTels||[]).map(x=>String(x).split('@')[0]));
+  const lista = partirAvisos(texto).filter(a=>!a.claves.some(c=>quitados.includes(c)) && !yaArriba.has(String(a.tel).split('@')[0]));
   if(!lista.length) return null;
   const mostrar = verTodos || completo ? lista : lista.slice(0,3);
   const telVisible = t => /^57\d{10}$/.test(t) ? telBonito(t) : (/^\d{8,}$/.test(t) ? '+'+t : '');
@@ -2536,11 +2678,11 @@ function AvisosClientas({texto, quitados, onQuitar, onQuitarTodos, completo}){
             {a.reclamo && <span className="aviso-tag">Reclamo</span>}
             {a.veces>1 && <span className="aviso-veces">{a.veces} avisos</span>}
           </div>
-          {(a.motivo || a.titulo) && <div className="aviso-motivo">{a.motivo || a.titulo}</div>}
-          {a.dijo && <div className="aviso-dijo">Dijo: «{a.dijo}»</div>}
+          <div className="aviso-grande">{etiquetaAviso(a).join(' ')}</div>
+          {a.dijo ? <div className="aviso-dijo">«{a.dijo}»</div> : a.motivo && <div className="aviso-motivo">{a.motivo}</div>}
           {a.otros.length>0 && <div className="aviso-dijo">{a.otros.join(' · ')}</div>}
           <div className="aviso-btns">
-            {a.tel && <button className="aviso-btn prim" onClick={()=>abrirChatDe(a.tel, a.nombre)}>💬 Abrir chat</button>}
+            {a.tel && <button className="aviso-btn prim" onClick={()=>abrirChatDe(a.tel, a.nombre)}>💬 Responderle</button>}
             <button className="aviso-btn" onClick={()=>onQuitar(a.claves)}>✓ Listo</button>
           </div>
         </div>
@@ -3642,14 +3784,14 @@ function App(){
   const [view, setView] = useState('inventario');
   useEffect(()=>{ const f = ()=>{ setView('chats'); window.scrollTo(0,0); }; window.addEventListener('nf-abrir-chat', f); return ()=>window.removeEventListener('nf-abrir-chat', f); },[]); /* abrir-chat-desde-pedido */
   const [chatsPend, setChatsPend] = useState(0);
-  const [pedPend, setPedPend] = useState(0); /* aviso-pedidos */ const [pedAvisos, setPedAvisos] = useState(0); /* pedidos-simples */
+  const [pedPend, setPedPend] = useState(0); /* aviso-pedidos */ const [pedAvisos, setPedAvisos] = useState(0); /* pedidos-simples */ const [telsProb, setTelsProb] = useState([]); /* avisos-problemas-29dic */
   const [citasPend, setCitasPend] = useState(0); /* citas */ const [hayCitas, setHayCitas] = useState(false); /* sin-citas (7-dic): la tienda ya está abierta al público; la pestaña solo sale mientras queden citas viejas por venir */
   useEffect(()=>{ let vivo = true; const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const {data} = await sb.from('nf_citas').select('fecha,hora').eq('estado','pendiente').gte('fecha', hoyCO(0)); /* citas-solo-proximas */ if(vivo && data){ const _cv = data.filter(c=>!(c.fecha===hoyCO(0) && citaYaPaso(c))); setHayCitas(_cv.length>0); setCitasPend(_cv.filter(c=>c.fecha<=hoyCO(1)).length); } }catch(e){} }; f(); const t = setInterval(f, 60000); return ()=>{ vivo = false; clearInterval(t); }; },[]);
   const [alertaEnt, setAlertaEnt] = useState(null); /* alerta-entrega */
   /* quitar-alertas (12-nov): cada aviso rojo se puede quitar. Clientas esperando: se ocultan las que ya se quitaron; si aparece una NUEVA, el aviso vuelve solo con ella. Inventario/atención: se ocultan hasta que el texto cambie. Se recuerda en este dispositivo. */
   const [quitadas, setQuitadas] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('nf_alertas_quitadas')||'{}'); }catch(e){ return {}; } });
   const guardarQuitadas = q => { setQuitadas(q); try{ localStorage.setItem('nf_alertas_quitadas', JSON.stringify(q)); }catch(e){} };
-  /* pestaña-avisos */ const avisosTexto = alertaEnt && alertaEnt.alerta_entrega && quitadas.ent!==alertaEnt.alerta_entrega ? alertaEnt.alerta_entrega : ''; const invPend = !!(alertaEnt && alertaEnt.alerta_inventario && quitadas.inv!==alertaEnt.alerta_inventario); const nAvisos = (avisosTexto ? partirAvisos(avisosTexto).filter(a=>!a.claves.some(c=>(quitadas.avisos||[]).includes(c))).length : 0) + (invPend?1:0) + pedAvisos; /* pedidos-simples */
+  /* pestaña-avisos */ const avisosTexto = alertaEnt && alertaEnt.alerta_entrega && quitadas.ent!==alertaEnt.alerta_entrega ? alertaEnt.alerta_entrega : ''; const invPend = !!(alertaEnt && alertaEnt.alerta_inventario && quitadas.inv!==alertaEnt.alerta_inventario); const nAvisos = (avisosTexto ? partirAvisos(avisosTexto).filter(a=>!a.claves.some(c=>(quitadas.avisos||[]).includes(c)) && !telsProb.some(x=>x.split('@')[0]===String(a.tel).split('@')[0])).length : 0) + (invPend?1:0) + pedAvisos; /* pedidos-simples */
   const quienEspera = txt => String(txt||'').replace(/s+y d+ más.?$/,'').split(/,s*/).map(x=>x.replace(/s*(hace[^)]*)s*$/,'').trim()).filter(Boolean);
   const esperanNuevas = alertaEnt && alertaEnt.alerta_sin_respuesta ? String(alertaEnt.alerta_sin_respuesta).split(/,s*/).filter(p=>{ const n = p.replace(/s+y d+ más.?$/,'').replace(/s*(hace[^)]*)s*$/,'').trim(); return n && !(quitadas.resp||[]).includes(n); }) : [];
   useEffect(()=>{ let vivo = true; const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const {data} = await sb.from('nf_bot_estado').select('alerta_entrega,alerta_entrega_at,alerta_sin_respuesta,alerta_sin_respuesta_at,alerta_inventario,alerta_inventario_at').eq('id',1).single(); if(vivo) setAlertaEnt(data && (data.alerta_entrega || data.alerta_sin_respuesta || data.alerta_inventario) ? data : null); }catch(e){} }; f(); const t = setInterval(f, 45000); const v = ()=>{ if(document.visibilityState==='visible') f(); }; document.addEventListener('visibilitychange', v); return ()=>{ vivo = false; clearInterval(t); document.removeEventListener('visibilitychange', v); }; },[]);
@@ -3657,7 +3799,7 @@ function App(){
     let vivo = true;
     const f = async ()=>{ if(document.visibilityState!=='visible') return; try{ const c = await DB.chatsResumen(72); const v = vistosGet(); if(vivo) setChatsPend(c.filter(x=>esPendiente(x,v)).length); }catch(e){}
       try{ const ps = await DB.cargarPedidos(); /* pedidos-simples: el número de Pedidos = paquetes por empacar; lo que necesita a la jefa va en Avisos */
-        const porEmp = agruparPedidos(ps.filter(p=>p.estado==='listo_para_enviar' && !p.empacado && !esGuardado(p))); if(vivo){ setPedPend(porEmp.length); setPedAvisos(seccionesAvisoPedidos(ps).n); } }catch(e){} };
+        const porEmp = agruparPedidos(ps.filter(p=>p.estado==='listo_para_enviar' && !p.empacado && !esGuardado(p))); if(vivo){ setPedPend(porEmp.length); const _s = seccionesAvisoPedidos(ps); DB.problemas(false).then(x=>{ if(vivo){ const v = probVivas(x); setPedAvisos(cuentaAvisos(_s, v)); setTelsProb(v.map(a=>a.tel)); } }).catch(()=>{ if(vivo) setPedAvisos(cuentaAvisos(_s, [])); }); } }catch(e){} };
     f(); const t = setInterval(f, 90000);
     return ()=>{ vivo = false; clearInterval(t); };
   },[]);
@@ -3768,9 +3910,9 @@ function App(){
       </div>
 
       {view==='tienda' ? <TiendaView productos={prods} onCambio={()=>{ escrituraRef.current = Date.now(); DB.cargar().then(setProds).catch(()=>{}); }}/> : view==='pedidos' ? <PedidosView productos={prods}/> : view==='avisos' ? <div className="avisos-pag">
-          <AvisosPedidos productos={prods} onN={setPedAvisos}/>{/* pedidos-simples */}
+          <AvisosPedidos productos={prods} onN={setPedAvisos} onProb={setTelsProb} onAtendida={tel=>{ const cl = partirAvisos(avisosTexto).filter(a=>a.tel && String(a.tel).split('@')[0]===String(tel).split('@')[0]).flatMap(a=>a.claves); if(cl.length) guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)}); }}/>{/* pedidos-simples */}
           {invPend && <div className="aviso-card" style={{borderLeftColor:'#5B7FD6'}}><div className="aviso-top"><span className="aviso-nombre">📦 Revisar inventario</span></div><div className="aviso-motivo">{alertaEnt.alerta_inventario}</div><div className="aviso-btns"><button className="aviso-btn" onClick={()=>guardarQuitadas({...quitadas, inv:alertaEnt.alerta_inventario})}>✓ Listo</button></div></div>}
-          {avisosTexto && <AvisosClientas texto={avisosTexto} completo quitados={quitadas.avisos||[]} onQuitar={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})} onQuitarTodos={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})}/>}
+          {avisosTexto && <AvisosClientas texto={avisosTexto} completo sinTels={telsProb} quitados={quitadas.avisos||[]} onQuitar={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})} onQuitarTodos={cl=>guardarQuitadas({...quitadas, avisos:[...(quitadas.avisos||[]), ...cl].slice(-300)})}/>}
           {nAvisos===0 && <div className="avisos-vacio">✅ No hay avisos pendientes.<br/><span>Aquí salen las clientas que necesitan a una persona (reclamos, pagos, piden asesora), los pagos por confirmar o verificar, los pedidos con aviso y lo que haya que revisar del inventario.</span></div>}
         </div> : view==='chats' ? <ChatsView onPend={setChatsPend}/> : view==='citas' ? <CitasView/> : view==='historial' ? <HistorialView productos={prods} filtro={histProd} setFiltro={setHistProd}/> : view==='cuentas' ? <CuentasView/> : view==='clientas' ? <ClientasView/> : view==='ajustes' ? <AjustesView prods={prods} onTallas={()=>setTallasVer(v=>v+1)}/> : <>
 
